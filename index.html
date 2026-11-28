@@ -148,6 +148,8 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js" integrity="sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK" crossorigin="anonymous"></script>
 <script src="auth.js"></script>
 <script src="api.js"></script>
+<!-- Etapa 34: partes de ocorrências usadas pela ficha do aluno e pelo Início -->
+<script src="ocorrencias-comum.js"></script>
 
 <script>
 // Protege texto vindo do banco antes de pôr na página (não deixa virar código).
@@ -682,6 +684,8 @@ function renderizarMenu(itens) {
     li.addEventListener('click', function() { navegarPara(item.id, item.label); });
     nav.appendChild(li);
   });
+  // Número de ocorrências no painel "Para mim" (etapa 34)
+  if (window.SGE_OCO) SGE_OCO.aplicarBadge();
 }
 
 // Recarrega o estado da transição e redesenha o menu. Chamada pela aba
@@ -734,6 +738,8 @@ function navegarPara(moduloId, titulo) {
     .then(function(html) {
       main.innerHTML = html;
       executarScripts(main);
+      // Atualiza o número de ocorrências do menu a cada troca de tela (etapa 34)
+      if (window.SGE_OCO && App.usuario) SGE_OCO.atualizarContador();
     })
     .catch(function() {
       main.innerHTML =
