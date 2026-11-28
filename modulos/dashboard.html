@@ -162,7 +162,29 @@
   .btn-oco-reply:hover{background:#C1121F;}
   .btn-oco-reply:disabled{opacity:0.5;cursor:not-allowed;}
   .btn-oco-reply .material-icons-round{font-size:17px;}
-  .dash-oco-det-acoes{padding:8px 15px;border-top:1px solid var(--c-border,#E8E7E2);display:flex;gap:6px;flex-shrink:0;}
+  .dash-oco-det-acoes{padding:8px 15px;border-top:1px solid var(--c-border,#E8E7E2);display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap;}
+  /* Etapa 34: abas Para mim / Todas pendentes, selos e filtros */
+  .dash-oco-abas{display:flex;gap:4px;}
+  .dash-oco-aba{height:30px;padding:0 12px;border-radius:7px;border:1.5px solid var(--c-border,#E8E7E2);background:#fff;font-family:var(--font-sans,sans-serif);font-size:12.5px;font-weight:500;color:var(--c-text-2,#5C5C7A);cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
+  .dash-oco-aba.ativa{border-color:#1A1A2E;background:#1A1A2E;color:#fff;}
+  .dash-oco-cont{font-size:11px;opacity:.75;}
+  .dash-oco-filtros{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;}
+  .dash-oco-filtros select,.dash-oco-filtros input{height:32px;border:1.5px solid var(--c-border,#E8E7E2);border-radius:7px;padding:0 9px;font-family:var(--font-sans,sans-serif);font-size:12.5px;background:#fff;}
+  .dash-oco-filtros input{flex:1;min-width:180px;}
+  .dash-oco-selo{display:inline-flex;align-items:center;padding:1px 7px;border-radius:10px;font-size:10.5px;font-weight:700;white-space:nowrap;}
+  .dash-oco-selo.nova{background:#E63946;color:#fff;}
+  .dash-oco-selo.resposta{background:#457B9D;color:#fff;}
+  .dash-oco-selo.resolvida{background:rgba(42,157,143,0.16);color:#1A6E65;}
+  .dash-oco-selo.reaberta{background:rgba(233,196,106,0.30);color:#5C4200;}
+  .dash-oco-selo.pramim{background:#F5F4F0;color:#5C5C7A;}
+  .dash-oco-card.nao-lida .dash-oco-titulo{color:#000;}
+  .dash-oco-card.nao-lida{border-left:3px solid #E63946;}
+  .btn-oco-ciente{height:28px;padding:0 10px;border-radius:6px;font-size:12px;font-weight:500;cursor:pointer;border:1.5px solid #2A9D8F;background:#fff;color:#1A6E65;font-family:var(--font-sans,sans-serif);display:inline-flex;align-items:center;gap:4px;}
+  .btn-oco-ciente .material-icons-round,.btn-oco-encaminhar .material-icons-round{font-size:14px;}
+  .btn-oco-encaminhar{height:28px;padding:0 10px;border-radius:6px;font-size:12px;font-weight:500;cursor:pointer;border:1.5px solid #457B9D;background:#fff;color:#185FA5;font-family:var(--font-sans,sans-serif);display:inline-flex;align-items:center;gap:4px;}
+  .dash-oco-status{display:inline-flex;padding:1px 6px;border-radius:10px;font-size:10px;font-weight:600;}
+  .dash-oco-status.PENDENTE{background:rgba(233,196,106,0.20);color:#5C4200;}
+  .dash-oco-status.RESOLVIDA{background:rgba(42,157,143,0.12);color:#1A6E65;}
   .btn-oco-resolver{height:28px;padding:0 10px;border-radius:6px;font-size:12px;font-weight:500;cursor:pointer;border:1.5px solid #2A9D8F;background:rgba(42,157,143,0.08);color:#1A6E65;font-family:var(--font-sans,sans-serif);display:inline-flex;align-items:center;gap:4px;transition:background 120ms ease;}
   .btn-oco-resolver:hover{background:rgba(42,157,143,0.18);}
   .btn-oco-resolver .material-icons-round{font-size:14px;}
@@ -201,10 +223,27 @@
 <div class="dash-atalhos-titulo">Acesso rápido</div>
 <div class="dash-atalhos" id="dash-atalhos"></div>
 
-<!-- Ocorrências pendentes -->
+<!-- Ocorrências (etapa 34): "Para mim" para todos; "Todas pendentes" para admin e coordenação -->
 <div class="dash-secao-header">
-  <span class="dash-secao-titulo">Ocorrências pendentes</span>
-  <span class="dash-oco-badge" id="dash-oco-badge" style="display:none;">0</span>
+  <span class="dash-secao-titulo">Ocorrências</span>
+  <div class="dash-oco-abas">
+    <button type="button" class="dash-oco-aba ativa" data-aba="caixa">Para mim
+      <span class="dash-oco-badge" id="dash-oco-badge" style="display:none;">0</span></button>
+    <button type="button" class="dash-oco-aba" data-aba="todas" id="dash-oco-aba-todas" style="display:none;">Todas pendentes
+      <span class="dash-oco-cont" id="dash-oco-cont-todas"></span></button>
+  </div>
+</div>
+<div class="dash-oco-filtros" id="dash-oco-filtros" style="display:none;">
+  <select id="dash-oco-f-tipo">
+    <option value="">Todos os tipos</option>
+    <option value="Ausencia avisada">Ausência avisada</option>
+    <option value="Contato com responsavel">Contato com responsável</option>
+    <option value="Observacao pedagogica">Observação pedagógica</option>
+    <option value="Ocorrencia disciplinar">Ocorrência disciplinar</option>
+    <option value="Comunicado interno">Comunicado interno</option>
+    <option value="Outro">Outro</option>
+  </select>
+  <input type="text" id="dash-oco-f-busca" placeholder="Buscar por aluno ou título…">
 </div>
 <div class="dash-oco-wrap" id="dash-oco-wrap">
   <div class="dash-oco-lista-wrap">
@@ -222,7 +261,9 @@
     </div>
     <div class="dash-oco-det-corpo" id="det-corpo">
       <div class="dash-oco-det-meta" id="det-meta"></div>
+      <div id="det-enviada"></div>
       <div class="dash-oco-det-desc" id="det-desc"></div>
+      <div id="det-encaminhar"></div>
       <div class="dash-oco-det-thread-titulo">Respostas</div>
       <div id="det-thread"></div>
     </div>
@@ -296,7 +337,11 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
   };
 
   var state = {
-    ocorrencias: [],
+    caixa: [],          // painel "Para mim" (etapa 34)
+    todas: [],          // "Todas pendentes" — só admin e coordenação
+    aba: 'caixa',
+    filtroTipo: '',
+    busca: '',
     ocoSel: null,
     usuarioId: '',
     papel: '',
@@ -328,6 +373,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
       Restrita:      !!o.restrita,
       Escopo:        o.restrita_escopo || 'coordenacao',
       Permissoes:    o.oco_permissoes || {},   // calculadas no banco (etapa 29)
+      Caixa:         o.oco_caixa || {},        // situação no painel "Para mim" (etapa 34)
     };
   }
 
@@ -367,23 +413,62 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     });
   }
 
-  // ── Ocorrências ───────────────────────────────────────────────────────────────
+  // ── Ocorrências (etapa 34) ─────────────────────────────────────────────────
+  // "Para mim": o que pede a atenção de quem está logado (destinatário,
+  // autor ou quem já respondeu) — vem filtrado pelo banco (oco_na_minha_caixa).
+  // "Todas pendentes": só admin e coordenação; visão geral, como antes.
+  // Visibilidade (RLS) e permissões continuam sendo do banco.
+  function temVisaoGeral() { return state.papel === 'admin' || state.papel === 'coordenacao'; }
+
+  function tempoEvento(o) {
+    var t = o.Caixa && o.Caixa.evento_em ? new Date(o.Caixa.evento_em).getTime() : NaN;
+    return isNaN(t) ? new Date(o.DataCriacao).getTime() || 0 : t;
+  }
+
   function carregarOcorrencias() {
-    // `ocorrencias.listarPendentes` nunca existiu em api.js (era uma rota só
-    // do Apps Script) — a ação real é `ocorrencias.listar`, que aceita um
-    // filtro `status`. A visibilidade por papel (admin/coordenação veem
-    // tudo; professor/secretaria só o que criaram ou onde são destinatários)
-    // é responsabilidade do RLS de `ocorrencias` no banco, não deste
-    // arquivo — mesmo padrão já usado em f4-alunos.html para a mesma ação.
-    postApi('ocorrencias.listar', { status: 'PENDENTE' })
+    carregarCaixa();
+    if (temVisaoGeral()) carregarTodas();
+  }
+
+  function carregarCaixa() {
+    return postApi('ocorrencias.listar', { minhaCaixa: true })
       .then(function(res) {
-        state.ocorrencias = (res.sucesso && res.dados) ? res.dados.map(normOco) : [];
+        state.caixa = (res.sucesso && res.dados) ? res.dados.map(normOco) : [];
+        state.caixa.sort(function(a, b) { return tempoEvento(b) - tempoEvento(a); });
         renderOcorrencias();
       })
-      .catch(function() {
-        state.ocorrencias = [];
+      .catch(function() { state.caixa = []; renderOcorrencias(); });
+  }
+
+  function carregarTodas() {
+    return postApi('ocorrencias.listar', { status: 'PENDENTE' })
+      .then(function(res) {
+        state.todas = (res.sucesso && res.dados) ? res.dados.map(normOco) : [];
         renderOcorrencias();
-      });
+      })
+      .catch(function() { state.todas = []; renderOcorrencias(); });
+  }
+
+  function listaAtual() {
+    if (state.aba !== 'todas') return state.caixa;
+    var tipo = state.filtroTipo, busca = (state.busca || '').toLowerCase();
+    return state.todas.filter(function(o) {
+      if (tipo && o.Tipo !== tipo) return false;
+      if (busca && (o.AlunoNome + ' ' + o.Titulo).toLowerCase().indexOf(busca) === -1) return false;
+      return true;
+    });
+  }
+
+  // Selo do painel "Para mim": Nova / Nova resposta / Resolvida / Reaberta
+  function seloCaixa(o) {
+    var c = o.Caixa || {};
+    if (!c.na_caixa) return '';
+    if (c.motivo === 'resolvida') return '<span class="dash-oco-selo resolvida">Resolvida</span>';
+    if (c.motivo === 'acompanhando') return '<span class="dash-oco-selo pramim">Acompanhando</span>';
+    if (!c.nova) return '';
+    if (c.motivo === 'resposta') return '<span class="dash-oco-selo resposta">Nova resposta</span>';
+    if (c.motivo === 'reaberta') return '<span class="dash-oco-selo reaberta">Reaberta</span>';
+    return '<span class="dash-oco-selo nova">Nova</span>';
   }
 
   function renderOcorrencias() {
@@ -391,31 +476,44 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     var badge = el('dash-oco-badge');
     if (!lista) return;
 
-    var total = state.ocorrencias.length;
+    var nCaixa = state.caixa.length;
     if (badge) {
-      badge.textContent = total;
-      badge.style.display = total > 0 ? 'inline-flex' : 'none';
+      badge.textContent = nCaixa;
+      badge.style.display = nCaixa > 0 ? 'inline-flex' : 'none';
     }
+    if (el('dash-oco-cont-todas')) el('dash-oco-cont-todas').textContent = temVisaoGeral() ? '(' + state.todas.length + ')' : '';
+    document.querySelectorAll('.dash-oco-aba').forEach(function(b) { b.classList.toggle('ativa', b.getAttribute('data-aba') === state.aba); });
+    if (el('dash-oco-filtros')) el('dash-oco-filtros').style.display = state.aba === 'todas' ? 'flex' : 'none';
 
-    if (total === 0) {
+    var itens = listaAtual();
+    if (!itens.length) {
+      var msg = state.aba === 'todas'
+        ? (state.todas.length ? 'Nenhuma ocorrência pendente com esses filtros.' : 'Nenhuma ocorrência pendente.')
+        : 'Nada pedindo a sua atenção.';
       lista.innerHTML = '<div class="dash-oco-vazio">'+
         '<span class="material-icons-round" style="font-size:28px;display:block;margin:0 auto 8px;color:#C8C7C2;">check_circle</span>'+
-        'Nenhuma ocorrência pendente.</div>';
+        escTxt(msg) + '</div>';
       return;
     }
 
     lista.innerHTML = '';
-    state.ocorrencias.forEach(function(o) {
+    itens.forEach(function(o) {
       var cls = TIPO_CLASS[o.Tipo] || 'outro';
       var icone = TIPO_ICONE[cls] || 'note';
+      var c = o.Caixa || {};
+      var naoLida = c.na_caixa && c.nova;
       var card = document.createElement('div');
-      card.className = 'dash-oco-card' + (o.Restrita ? ' restrita' : '') + (state.ocoSel && state.ocoSel.OcorrenciaID === o.OcorrenciaID ? ' selecionado' : '');
+      card.className = 'dash-oco-card' + (o.Restrita ? ' restrita' : '') + (naoLida ? ' nao-lida' : '') +
+        (state.ocoSel && state.ocoSel.OcorrenciaID === o.OcorrenciaID ? ' selecionado' : '');
       card.innerHTML =
         '<div class="dash-oco-icone '+escTxt(cls)+'"><span class="material-icons-round">'+escTxt(icone)+'</span></div>'+
         '<div class="dash-oco-corpo">'+
           '<div class="dash-oco-titulo">'+escTxt(o.Titulo)+'</div>'+
           '<div class="dash-oco-aluno">Aluno: '+(escTxt(o.AlunoNome||o.AlunoID||'—'))+'</div>'+
           '<div class="dash-oco-meta">'+
+            (state.aba === 'todas'
+              ? (c.na_caixa ? '<span class="dash-oco-selo pramim">No seu painel</span>' : '')
+              : seloCaixa(o))+
             seloRestrita(o)+
             '<span class="dash-oco-tipo '+escTxt(cls)+'">'+escTxt(o.Tipo)+'</span>'+
             '<span>'+escTxt(fmtData(o.DataCriacao))+'</span>'+
@@ -427,15 +525,30 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     });
   }
 
+  function trocarAba(aba) {
+    if (aba === 'todas' && !temVisaoGeral()) return;
+    state.aba = aba;
+    fecharDetalhe();
+  }
+
+  // Tira uma ocorrência do "Para mim" (ciente ou resolvida por mim) e atualiza tudo.
+  function sairDoPainel(ocoId) {
+    state.caixa = state.caixa.filter(function(o) { return o.OcorrenciaID !== ocoId; });
+    state.todas.forEach(function(o) { if (o.OcorrenciaID === ocoId && o.Caixa) o.Caixa.na_caixa = false; });
+    if (window.SGE_OCO) SGE_OCO.atualizarContador();
+  }
+
   // ── Painel de detalhe ─────────────────────────────────────────────────────────
   function abrirDetalhe(oco) {
     state.ocoSel = oco;
     renderOcorrencias(); // atualiza selecionado
     var cls = TIPO_CLASS[oco.Tipo] || 'outro';
+    var c = oco.Caixa || {};
 
     el('det-titulo').textContent = oco.Titulo;
     el('det-meta').innerHTML =
       seloRestrita(oco)+
+      '<span class="dash-oco-status '+escTxt(oco.Status)+'">'+escTxt(oco.Status === 'RESOLVIDA' ? 'Resolvida' : 'Pendente')+'</span>'+
       '<span class="dash-oco-tipo '+escTxt(cls)+'">'+escTxt(oco.Tipo)+'</span>'+
       '<span>'+escTxt(fmtData(oco.DataCriacao))+'</span>'+
       '<span>Aluno: '+(escTxt(oco.AlunoNome||oco.AlunoID||'—'))+'</span>'+
@@ -443,30 +556,56 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     el('det-desc').textContent = oco.Descricao || '';
     el('det-thread').innerHTML = '<div class="dash-oco-spinner"></div>';
     el('det-reply-input').value = '';
+    if (el('det-encaminhar')) { el('det-encaminhar').removeAttribute('data-aberto'); el('det-encaminhar').innerHTML = ''; }
+    if (window.SGE_OCO) SGE_OCO.enviadaPara(el('det-enviada'), oco.OcorrenciaID);
 
-    // Botões de ação
+    // Botões — quem pode o quê vem do banco (oco_permissoes / oco_caixa)
     var acoes = el('det-acoes');
     acoes.innerHTML = '';
-    // Quem pode resolver vem do banco: admin/coordenação; secretaria só nas
-    // encaminhadas a ela; professor nas que registrou (etapa 29).
-    if (oco.Permissoes && oco.Permissoes.mudar_status) {
+    if (c.na_caixa) {
+      var btnCiente = document.createElement('button');
+      btnCiente.className = 'btn-oco-ciente';
+      btnCiente.title = 'Tira esta ocorrência do seu painel';
+      btnCiente.innerHTML = '<span class="material-icons-round">done_all</span>Ciente';
+      btnCiente.addEventListener('click', function() { cienteOco(oco, btnCiente); });
+      acoes.appendChild(btnCiente);
+    }
+    if (oco.Status === 'PENDENTE' && oco.Permissoes && oco.Permissoes.mudar_status) {
       var btnRes = document.createElement('button');
       btnRes.className = 'btn-oco-resolver';
       btnRes.innerHTML = '<span class="material-icons-round">check_circle</span>Marcar resolvida';
-      btnRes.addEventListener('click', function() { resolverOco(oco.OcorrenciaID); });
+      btnRes.addEventListener('click', function() { resolverOco(oco.OcorrenciaID, btnRes); });
       acoes.appendChild(btnRes);
     }
-    // Botão "Ver aluno" — navega para ficha do aluno
-    if (typeof navegarPara === 'function' && oco.AlunoID) {
+    if (oco.Permissoes && oco.Permissoes.encaminhar && window.SGE_OCO) {
+      var btnEnc = document.createElement('button');
+      btnEnc.className = 'btn-oco-encaminhar';
+      btnEnc.innerHTML = '<span class="material-icons-round">forward</span>Encaminhar';
+      btnEnc.addEventListener('click', function() {
+        SGE_OCO.encaminhar(el('det-encaminhar'),
+          { ocorrenciaId: oco.OcorrenciaID, alunoId: oco.AlunoID, turmaId: oco.TurmaID, restrita: oco.Restrita },
+          function() { SGE_OCO.enviadaPara(el('det-enviada'), oco.OcorrenciaID); });
+      });
+      acoes.appendChild(btnEnc);
+    }
+    // "Ver aluno": abre a ficha do aluno já nesta ocorrência
+    if (oco.AlunoID && window.SGE_OCO) {
       var btnAluno = document.createElement('button');
       btnAluno.className = 'btn-oco-ver-aluno';
-      btnAluno.innerHTML = '<span class="material-icons-round">person</span>Ver aluno';
-      btnAluno.addEventListener('click', function() { navegarPara('alunos','Alunos'); });
+      btnAluno.innerHTML = '<span class="material-icons-round">person</span>Ver na ficha do aluno';
+      btnAluno.addEventListener('click', function() { SGE_OCO.abrirAluno(oco.AlunoID, oco.OcorrenciaID); });
       acoes.appendChild(btnAluno);
     }
 
     el('dash-oco-detalhe').classList.add('aberto');
     carregarRespostas(oco.OcorrenciaID);
+
+    // Abriu = viu (só para quem está envolvido)
+    if (c.envolvido) {
+      postApi('ocorrencias.marcarVista', { id: oco.OcorrenciaID }).then(function(res) {
+        if (res && res.sucesso && oco.Caixa && oco.Caixa.nova) { oco.Caixa.nova = false; renderOcorrencias(); }
+      }).catch(function() {});
+    }
   }
 
   function fecharDetalhe() {
@@ -530,20 +669,37 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
       carregarRespostas(state.ocoSel.OcorrenciaID);
     }).catch(function() {
       if (btn) btn.disabled = false;
-      if(typeof toast==='function') toast('Erro de comunicacao.','error');
+      if(typeof toast==='function') toast('Erro de comunicação.','error');
     });
   }
 
-  function resolverOco(ocoId) {
+  // Resolver: some na hora para quem resolveu; os outros envolvidos veem
+  // "Resolvida" no painel até marcarem "ciente" (regra no banco).
+  function resolverOco(ocoId, btn) {
+    if (btn) btn.disabled = true;
     postApi('ocorrencias.atualizarStatus', { ocorrenciaId: ocoId, novoStatus: 'RESOLVIDA' })
       .then(function(res) {
+        if (btn) btn.disabled = false;
         if (!res.sucesso) { if(typeof toast==='function') toast(res.mensagem||'Erro.','error'); return; }
-        if(typeof toast==='function') toast('Ocorrencia marcada como resolvida.','success');
+        if(typeof toast==='function') toast('Ocorrência marcada como resolvida.','success');
+        state.todas = state.todas.filter(function(o){ return o.OcorrenciaID !== ocoId; });
+        sairDoPainel(ocoId);
         fecharDetalhe();
-        state.ocorrencias = state.ocorrencias.filter(function(o){ return o.OcorrenciaID !== ocoId; });
-        renderOcorrencias();
       })
-      .catch(function() { if(typeof toast==='function') toast('Erro de comunicacao.','error'); });
+      .catch(function() { if (btn) btn.disabled = false; if(typeof toast==='function') toast('Erro de comunicação.','error'); });
+  }
+
+  function cienteOco(oco, btn) {
+    if (btn) btn.disabled = true;
+    postApi('ocorrencias.marcarCiente', { id: oco.OcorrenciaID })
+      .then(function(res) {
+        if (btn) btn.disabled = false;
+        if (!res.sucesso) { if(typeof toast==='function') toast(res.mensagem||'Erro.','error'); return; }
+        if(typeof toast==='function') toast('Ocorrência retirada do seu painel.','success');
+        sairDoPainel(oco.OcorrenciaID);
+        if (state.aba === 'caixa') fecharDetalhe(); else abrirDetalhe(oco);
+      })
+      .catch(function() { if (btn) btn.disabled = false; if(typeof toast==='function') toast('Erro de comunicação.','error'); });
   }
 
   // ── Transição de semestre (etapa 17) ─────────────────────────────────────────
@@ -870,6 +1026,13 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
 
     // Eventos
     el('btn-fechar-det') && el('btn-fechar-det').addEventListener('click', fecharDetalhe);
+    // Abas e filtros das ocorrências (etapa 34)
+    if (temVisaoGeral() && el('dash-oco-aba-todas')) el('dash-oco-aba-todas').style.display = '';
+    document.querySelectorAll('.dash-oco-aba').forEach(function(b) {
+      b.addEventListener('click', function() { trocarAba(b.getAttribute('data-aba')); });
+    });
+    el('dash-oco-f-tipo') && el('dash-oco-f-tipo').addEventListener('change', function() { state.filtroTipo = this.value; renderOcorrencias(); });
+    el('dash-oco-f-busca') && el('dash-oco-f-busca').addEventListener('input', function() { state.busca = this.value.trim(); renderOcorrencias(); });
     el('btn-det-reply')  && el('btn-det-reply').addEventListener('click', enviarResposta);
     el('det-reply-input') && el('det-reply-input').addEventListener('keydown', function(e) {
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) enviarResposta();
