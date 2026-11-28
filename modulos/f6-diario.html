@@ -1,6 +1,8 @@
 <!--
   F6_DiarioAula.html — versão corrigida
   Filtros de busca e professor nos cards das turmas (11/11/2026).
+  Etapa 35 (28/11/2026): prazo de 15 dias para o professor alterar uma aula
+  (depois disso, só leitura) e abertura direta de turma + data vinda do Início.
   postApi usa getSessaoAtiva() no back-end para obter o token,
   evitando dependência de variáveis globais entre iframes do Apps Script.
 -->
@@ -134,6 +136,16 @@
   .btn-nr-cancelar{border:1.5px solid var(--c-border,#E8E7E2);background:#fff;color:var(--c-text-2,#5C5C7A);}
   .btn-nr-aplicar{border:1.5px solid #D4A843;background:#E9C46A;color:#3D2C00;}
   .btn-nr-aplicar:hover{background:#D4A843;}
+  /* Prazo de 15 dias (etapa 35) */
+  .diario-prazo{display:none;align-items:flex-start;gap:8px;border-radius:8px;padding:10px 14px;font-size:13px;line-height:1.5;margin-bottom:14px;}
+  .diario-prazo.show{display:flex;}
+  .diario-prazo .material-icons-round{font-size:18px;flex-shrink:0;margin-top:1px;}
+  .diario-prazo.info{background:#F8F7F3;border:1px solid var(--c-border,#E8E7E2);color:var(--c-text-2,#5C5C7A);}
+  .diario-prazo.info .material-icons-round{color:#457B9D;}
+  .diario-prazo.leitura{background:#EEF4F8;border:1px solid rgba(69,123,157,0.30);color:#1C3D63;}
+  .diario-prazo.leitura .material-icons-round{color:#457B9D;}
+  .diario-aula-wrap.somente-leitura .freq-btn,.diario-aula-wrap.somente-leitura .btn-freq-rapido{opacity:0.45;cursor:not-allowed;}
+  .diario-aula-wrap.somente-leitura .conteudo-textarea{background:#FAFAF8;color:var(--c-text-2,#5C5C7A);}
   .diario-loading{display:flex;align-items:center;justify-content:center;gap:10px;padding:32px 0;color:var(--c-text-3,#9898B0);font-size:13.5px;}
   .diario-loading .spinner-sm{width:20px;height:20px;border:2px solid var(--c-border,#E8E7E2);border-top-color:#E63946;border-radius:50%;animation:spin-d6 0.7s linear infinite;}
 </style>
@@ -205,6 +217,12 @@
     <div class="diario-alerta" id="diario-alerta">
       <span class="material-icons-round">info</span>
       <span id="diario-alerta-msg"></span>
+    </div>
+
+    <!-- Prazo de 15 dias do professor (etapa 35) -->
+    <div class="diario-prazo" id="diario-prazo">
+      <span class="material-icons-round" id="diario-prazo-icone">schedule</span>
+      <span id="diario-prazo-msg"></span>
     </div>
 
     <div class="diario-paineis">
@@ -295,7 +313,25 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     matriculas:[], frequencias:{}, freqOriginal:{},
     conteudoOriginal:'', contFaltas:{}, jaRegistrado:false,
     papel:'', usuarioId:'',
+    somenteLeitura:false, prazo:null,
   };
+
+  // Chamada direta a uma função do banco (etapa 35), como na Grade por
+  // professor do f8 — sem mudança no api.js. Renova o tempo da sessão.
+  function rpc(fn, params) {
+    var sb=window._supabase;
+    if(!sb) return Promise.resolve({ error:{ message:'Sessão não iniciada.' } });
+    return sb.rpc(fn, params).then(function(r){
+      if(!r.error && window.Auth && typeof Auth.renovar==='function') Auth.renovar();
+      return r;
+    });
+  }
+
+  // Data e hora do banco (ISO com fuso) → "dd/mm" no horário de Fortaleza
+  function dataCurta(iso) {
+    var d=new Date(iso); if(isNaN(d)) return '';
+    return d.toLocaleDateString('pt-BR',{timeZone:'America/Fortaleza',day:'2-digit',month:'2-digit'});
+  }
 
   function postApi(acao, dados) { return window.postApi(acao, dados); }
   function el(id) { return document.getElementById(id); }
@@ -401,6 +437,13 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
       if(el('diario-filtro-row')) el('diario-filtro-row').style.display='flex';
       prepararFiltros(S.turmas);
       renderizarTurmas();
+      // Vindo do Início (etapa 35): abre direto a turma e a data
+      var alvo=window.SGE_DIARIO_ABRIR; window.SGE_DIARIO_ABRIR=null;
+      if(alvo && alvo.turma_id){
+        var t=S.turmas.filter(function(x){ return x.id===alvo.turma_id; })[0];
+        if(t) selecionarTurma(t, alvo.data);
+        else if(typeof toast==='function') toast('Turma não encontrada.','error');
+      }
     }).catch(function(){
       el('diario-turmas-loading').innerHTML='<span style="color:#E63946;">Erro ao carregar turmas.</span>';
     });
@@ -507,14 +550,14 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
       : '<div class="d6-card-prof vazio"><span class="material-icons-round">person_outline</span>Professor a definir</div>';
   }
 
-  function selecionarTurma(turma) {
+  function selecionarTurma(turma, dataAlvo) {
     S.turmaSel=turma;
     document.querySelectorAll('.turma-card').forEach(function(c){
       c.classList.toggle('selecionada',c.dataset.turmaId===String(turma.TurmaID));
     });
     el('diario-step-turma').style.display='none';
     el('diario-step-data').style.display='block';
-    carregarDatas(turma);
+    carregarDatas(turma, dataAlvo);
   }
 
   // =========================================================
@@ -541,7 +584,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     return nums;
   }
 
-  function carregarDatas(turma) {
+  function carregarDatas(turma, dataAlvo) {
     var sel=el('diario-select-data');
     sel.innerHTML='<option value="">Carregando datas…</option>';
 
@@ -656,10 +699,26 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
       }
 
       preencherDataAtual();
+      abrirDataAlvo(dataAlvo);
     }).catch(function(){
       sel.innerHTML='<option value="">Erro ao carregar datas</option>';
       preencherDataAtual();
+      abrirDataAlvo(dataAlvo);
     });
+  }
+
+  // Vindo do Início (etapa 35): abre direto a aula escolhida. O professor só
+  // abre datas que estão na lista do calendário da turma.
+  function abrirDataAlvo(dataAlvo) {
+    if(!dataAlvo) return;
+    var sel=el('diario-select-data');
+    var naLista=sel && Array.prototype.some.call(sel.options,function(o){ return o.value===dataAlvo; });
+    if(naLista) sel.value=dataAlvo;
+    if(!naLista && S.papel==='professor'){
+      if(typeof toast==='function') toast('A data '+isoParaDMY(dataAlvo)+' não está no calendário desta turma.','error',5000);
+      return;
+    }
+    abrirDiarioData(dataAlvo);
   }
 
   function preencherDataAtual() {
@@ -686,6 +745,10 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
   function abrirDiario() {
     var dataISO=obterDataISO();
     if(!dataISO){ mostrarAlerta('Selecione ou informe uma data.','erro'); return; }
+    abrirDiarioData(dataISO);
+  }
+
+  function abrirDiarioData(dataISO) {
     S.dataSel=dataISO;
     el('diario-step-data').style.display='none';
     el('diario-step-aula').classList.add('visivel');
@@ -705,8 +768,17 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     el('historico-corpo').innerHTML='<div class="historico-vazio">Carregando…</div>';
     el('diario-conteudo').value=''; atualizarContador();
     S.frequencias={}; S.freqOriginal={}; S.contFaltas={}; S.jaRegistrado=false; S.conteudoOriginal='';
+    S.prazo=null; aplicarPrazo();
 
     var turmaUuid=S.turmaSel.id, dataISO=S.dataSel;
+
+    // Prazo de 15 dias desta aula (etapa 35). Se a função ainda não existir
+    // no banco, o Diário funciona como antes.
+    rpc('diario_prazo_estado',{p_turma_id:turmaUuid, p_data:dataISO}).then(function(r){
+      if(S.dataSel!==dataISO) return;
+      S.prazo=r.error?null:(r.data||null);
+      aplicarPrazo();
+    }).catch(function(){});
 
     Promise.all([
       postApi('matriculas.listar',{turma_id:turmaUuid,situacao:'ATIVA'}),
@@ -753,10 +825,53 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
       }
 
       renderizarTabela();
+      aplicarPrazo();
     }).catch(function(){
       mostrarAlerta('Erro ao carregar dados da aula.','erro');
       el('freq-loading').style.display='none';
     });
+  }
+
+  // =========================================================
+  // PRAZO DE 15 DIAS (etapa 35)
+  // Professor: até 15 dias depois do primeiro registro da aula (frequência ou
+  // conteúdo). Depois disso a aula abre só para leitura e quem corrige é a
+  // coordenação. Admin e coordenação não têm prazo. A regra vale no banco;
+  // aqui é só o aviso e o bloqueio dos botões.
+  // =========================================================
+  function aplicarPrazo() {
+    var box=el('diario-prazo'), msg=el('diario-prazo-msg'), ic=el('diario-prazo-icone');
+    var p=S.prazo, prof=S.papel==='professor';
+    S.somenteLeitura=!!(prof && p && p.encerrado);
+    var wrap=el('diario-step-aula');
+    if(wrap) wrap.classList.toggle('somente-leitura',S.somenteLeitura);
+
+    var ta=el('diario-conteudo'); if(ta) ta.readOnly=S.somenteLeitura;
+    document.querySelectorAll('#freq-tbody .freq-justificativa input').forEach(function(i){ i.readOnly=S.somenteLeitura; });
+    ['btn-todos-p','btn-todos-f'].forEach(function(id){ if(el(id)) el(id).disabled=S.somenteLeitura; });
+    if(el('diario-btn-salvar')) el('diario-btn-salvar').style.display=S.somenteLeitura?'none':'';
+    var rodInfo=document.querySelector('#diario-step-aula .diario-rodape-info');
+    if(rodInfo) rodInfo.style.visibility=S.somenteLeitura?'hidden':'';
+
+    if(!box||!msg) return;
+    var texto='', classe='info', icone='schedule';
+    if(p && p.prazo_fim){
+      var fim=dataCurta(p.prazo_fim);
+      if(prof && p.encerrado){
+        classe='leitura'; icone='support_agent';
+        texto='O prazo para alterar esta aula terminou em <strong>'+escTxt(fim)+'</strong> (15 dias depois do primeiro registro). '+
+              'Você pode consultar o que foi registrado. Se precisar corrigir algo, peça à coordenação: ela pode fazer a alteração para você.';
+      } else if(prof){
+        texto='Você pode alterar este registro até <strong>'+escTxt(fim)+'</strong>.';
+      } else if(p.encerrado){
+        texto='O prazo do professor para alterar esta aula terminou em <strong>'+escTxt(fim)+'</strong>. Coordenação e admin continuam podendo alterar.';
+      }
+    } else if(prof && p){
+      texto='Depois de salvar, você terá 15 dias para fazer alterações nesta aula.';
+    }
+    if(ic) ic.textContent=icone;
+    msg.innerHTML=texto;
+    box.className='diario-prazo'+(texto?' show '+classe:'');
   }
 
   function renderizarTabela() {
@@ -797,6 +912,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
   }
 
   function marcarFrequencia(matId,freq,tr){
+    if(S.somenteLeitura) return;
     S.frequencias[matId]=S.frequencias[matId]||{anotacao:''};
     S.frequencias[matId].freq=freq;
     tr.querySelectorAll('.freq-btn').forEach(function(b){
@@ -832,6 +948,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
   }
 
   function todosPresente(){
+    if(S.somenteLeitura) return;
     S.matriculas.forEach(function(m){
       S.frequencias[m.id]=S.frequencias[m.id]||{anotacao:''};
       S.frequencias[m.id].freq='P';
@@ -841,6 +958,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
   }
 
   function todosFalta(){
+    if(S.somenteLeitura) return;
     S.matriculas.forEach(function(m){
       S.frequencias[m.id]=S.frequencias[m.id]||{anotacao:''};
       S.frequencias[m.id].freq='F';
@@ -891,6 +1009,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
 
   function voltarParaSelecaoData(){
     fecharAulaNaoRealizada();
+    S.prazo=null; aplicarPrazo();
     el('diario-step-aula').classList.remove('visivel');
     el('diario-step-data').style.display='block';
     S.dataSel=null; S.jaRegistrado=false;
@@ -903,6 +1022,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
   // _conteudoSalvar (api.js) realmente esperam.
   // =========================================================
   function salvarRegistro(){
+    if(S.somenteLeitura){ mostrarAlerta('O prazo para alterar esta aula terminou. Para corrigir, fale com a coordenação.','erro'); return; }
     if(S.matriculas.length===0){mostrarAlerta('Não há alunos para registrar.','erro');return;}
     var conteudoNovo=el('diario-conteudo')?el('diario-conteudo').value.trim():'';
 
