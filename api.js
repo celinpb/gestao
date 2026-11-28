@@ -165,6 +165,7 @@ async function postApi(acao, dados) {
     if (acao === 'alunos.ativarAluno')   return await _alunosAtivar(sb, dados);
     if (acao === 'alunos.buscarSensiveis') return await _alunosSensiveisBuscar(sb, dados);
     if (acao === 'alunos.buscarPorCpf')    return await _alunosBuscarPorCpf(sb, dados);
+    if (acao === 'alunos.porId')           return await _alunosPorId(sb, dados);
 
     // ── CURSOS ────────────────────────────────────────────────────────────────
     if (acao === 'cursos.listar')    return await _cursosListar(sb, dados);
@@ -216,6 +217,14 @@ async function postApi(acao, dados) {
     if (acao === 'ocorrencias.criar')    return await _ocorrenciasCriar(sb, dados);
     if (acao === 'ocorrencias.responder') return await _ocorrenciasResponder(sb, dados);
     if (acao === 'ocorrencias.resolverStatus') return await _ocorrenciasResolverStatus(sb, dados);
+    // Etapa 34: painel "Para mim", encaminhar e destinatários. As regras
+    // (quem pode o quê) ficam nas funções do banco.
+    if (acao === 'ocorrencias.marcarVista')   return await _rpcTransicao(sb, 'ocorrencia_marcar_vista', { p_ocorrencia_id: dados.id || dados.ocorrenciaId });
+    if (acao === 'ocorrencias.marcarCiente')  return await _rpcTransicao(sb, 'ocorrencia_marcar_ciente', { p_ocorrencia_id: dados.id || dados.ocorrenciaId }, 'Ocorrência retirada do seu painel.');
+    if (acao === 'ocorrencias.encaminhar')    return await _rpcTransicao(sb, 'ocorrencia_encaminhar', { p_ocorrencia_id: dados.id || dados.ocorrenciaId, p_destinatarios: dados.destinatarios || [] }, 'Ocorrência encaminhada.');
+    if (acao === 'ocorrencias.destinatarios') return await _rpcTransicao(sb, 'ocorrencia_destinatarios_lista', { p_ocorrencia_id: dados.id || dados.ocorrenciaId });
+    if (acao === 'ocorrencias.opcoesDestinatarios') return await _rpcTransicao(sb, 'oco_destinatarios_opcoes', { p_aluno_id: dados.aluno_id || dados.alunoId });
+    if (acao === 'ocorrencias.minhaContagem') return await _rpcTransicao(sb, 'oco_minha_caixa_contagem', {});
 
     // ── CONFIG ────────────────────────────────────────────────────────────────
     if (acao === 'config.get')   return await _configGet(sb);
@@ -672,6 +681,19 @@ async function _alunosBuscar(sb, dados) {
     .limit(100);
   if (res.error) return _err(res.error.message);
   return _ok(res.data || []);
+}
+
+// Um aluno pelo id (etapa 34: "Ver aluno" no Início abre a ficha certa).
+// Mesmas colunas de _alunosListar; o RLS de `alunos` decide se a pessoa vê.
+async function _alunosPorId(sb, dados) {
+  var id = dados.id || dados.aluno_id;
+  if (!id) return _err('ID do aluno é obrigatório.', 400);
+  var res = await sb.from('alunos')
+    .select('id, external_id, nome_completo, nome_social, nascimento, nascimento_uf, nascimento_municipio, genero, raca, estado_civil, estrangeiro, telefone, email, municipio, uf, bairro, pcd, pcd_tipo, situacao_ativo, inscricao_data_hora')
+    .eq('id', id).maybeSingle();
+  if (res.error) return _err(res.error.message);
+  if (!res.data) return _err('Aluno não encontrado ou sem permissão para vê-lo.', 404);
+  return _ok(res.data);
 }
 
 // Procura cadastro(s) com o mesmo CPF (aluno que volta). A comparação é
@@ -1540,18 +1562,33 @@ async function _notasSalvar(sb, dados) {
 // =============================================================================
 
 async function _ocorrenciasListar(sb, dados) {
-  var res = await _buscarTodas(function(opcoes) {
-    var query = sb.from('ocorrencias')
-      // oco_permissoes: campo calculado no banco (etapa 29) — o que quem está
-      // logado pode fazer com cada ocorrência (a tela mostra só esses botões).
-      .select('*, oco_permissoes, alunos(nome_completo, nome_social), ocorrencia_destinatarios(usuario_id), ocorrencia_respostas(id, texto, criado_em, autor_id)', opcoes)
-      .order('criado_em', { ascending: false }).order('id');
-    if (dados && dados.aluno_id)     query = query.eq('aluno_id', dados.aluno_id);
-    if (dados && dados.status)       query = query.eq('status', dados.status);
-    if (dados && dados.tipo)         query = query.eq('tipo', dados.tipo);
-    if (dados && dados.semestre_id)  query = query.eq('semestre_ref_id', dados.semestre_id);
-    return query;
-  });
+  // minhaCaixa (etapa 34): só as que estão no painel "Para mim" de quem está
+  // logado — filtro pelo campo calculado oco_na_minha_caixa.
+  var filtrarCaixa = !!(dados && dados.minhaCaixa);
+  function montar(comFiltroCaixa) {
+    return function(opcoes) {
+      var query = sb.from('ocorrencias')
+        // oco_permissoes: campo calculado no banco (etapa 29) — o que quem está
+        // logado pode fazer com cada ocorrência (a tela mostra só esses botões).
+        // oco_caixa (etapa 34): situação da ocorrência para quem está logado
+        // (no painel? nova? motivo — recebida/resposta/resolvida/reaberta).
+        .select('*, oco_permissoes, oco_caixa, alunos(nome_completo, nome_social), ocorrencia_destinatarios(usuario_id), ocorrencia_respostas(id, texto, criado_em, autor_id)', opcoes)
+        .order('criado_em', { ascending: false }).order('id');
+      if (dados && dados.aluno_id)     query = query.eq('aluno_id', dados.aluno_id);
+      if (dados && dados.status)       query = query.eq('status', dados.status);
+      if (dados && dados.tipo)         query = query.eq('tipo', dados.tipo);
+      if (dados && dados.semestre_id)  query = query.eq('semestre_ref_id', dados.semestre_id);
+      if (comFiltroCaixa)              query = query.eq('oco_na_minha_caixa', true);
+      return query;
+    };
+  }
+  var res = await _buscarTodas(montar(filtrarCaixa));
+  if (res.error && filtrarCaixa) {
+    // Se o filtro pelo campo calculado falhar, busca tudo e filtra aqui.
+    console.warn('Filtro oco_na_minha_caixa falhou, filtrando no navegador:', res.error.message);
+    res = await _buscarTodas(montar(false));
+    if (!res.error) res.data = (res.data || []).filter(function(o) { return o.oco_caixa && o.oco_caixa.na_caixa; });
+  }
   if (res.error) return _err(res.error.message);
   var linhas = res.data || [];
   // Nomes resolvidos à parte via usuarios_publico (join direto com `usuarios`
@@ -1575,11 +1612,12 @@ async function _ocorrenciasCriar(sb, dados) {
   if (!dados.aluno_id || !dados.tipo || !dados.titulo || !dados.descricao) {
     return _err('Aluno, tipo, título e descrição são obrigatórios.', 400);
   }
-  // Etapa 29: tudo pela função do banco, que grava a ocorrência e os
+  // Etapa 29/34: tudo pela função do banco, que grava a ocorrência e os
   // destinatários juntos (se algo falhar, nada é gravado e o erro volta para
-  // a tela). Destinatários: 'coordenacao-role', 'secretaria-role',
-  // 'admin-role' ou id de usuário — o banco confere quem pode ser avisado.
-  // Na restrita, o banco avisa só a coordenação (destinatarios é ignorado).
+  // a tela). Destinatários (opcionais): 'coordenacao-role',
+  // 'coordenacao_idioma-role', 'secretaria-role', 'admin-role' ou id de
+  // usuário — o banco confere quem pode ser avisado (na restrita, só
+  // coordenação e admin). Semestre vazio = semestre atual (o banco preenche).
   var res = await sb.rpc('ocorrencia_criar', { p: {
     aluno_id:              dados.aluno_id,
     tipo:                  dados.tipo,
@@ -1590,8 +1628,10 @@ async function _ocorrenciasCriar(sb, dados) {
     restrita:              !!dados.restrita,
     escopo:                dados.escopo || 'coordenacao',
     notificar_coordenacao: dados.notificar_coordenacao !== false,
-    destinatarios:         dados.restrita ? [] : (dados.destinatarios || []),
+    destinatarios:         dados.destinatarios || [],
     origem_ocorrencia_id:  dados.origem_ocorrencia_id || null,
+    // Etapa 34: o autor mantém a ocorrência no próprio "Para mim" até marcar "ciente"
+    acompanhar:            !!dados.acompanhar,
   } });
   if (res.error) return _err(res.error.message);
   return _ok(res.data, dados.restrita ? 'Ocorrência restrita registrada.' : 'Ocorrência registrada.');
