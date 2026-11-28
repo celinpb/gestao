@@ -1,6 +1,7 @@
 <!--
   F_Dashboard.html / dashboard.html
   Tela inicial com atalhos rápidos e painel de ocorrências pendentes.
+  Etapa 35 (28/11/2026): cartão "Pendências do diário" (professor, coordenação, admin).
 -->
 <style>
   .dash-boas-vindas{margin-bottom:28px;}
@@ -101,6 +102,41 @@
   .dash-idi-btn.ok{border-color:rgba(42,157,143,0.4);color:#1A6E65;}
   .dash-idi-btn.nao{border-color:rgba(230,57,70,0.3);color:#A32D2D;}
   .dash-idi-btn:disabled{opacity:0.5;cursor:wait;}
+
+  /* ── Pendências do diário (etapa 35) ── */
+  .dash-pend{background:#fff;border:1px solid var(--c-border,#E8E7E2);border-left:4px solid #E63946;border-radius:12px;padding:18px 20px;margin-bottom:28px;}
+  .dash-pend.em-dia{border-left-color:#2A9D8F;padding:12px 20px;}
+  .dash-pend-topo{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;}
+  .dash-pend-titulo{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;color:var(--c-text-1,#1A1A2E);}
+  .dash-pend-titulo .material-icons-round{font-size:20px;color:#E63946;}
+  .dash-pend.em-dia .dash-pend-titulo .material-icons-round{color:#2A9D8F;}
+  .dash-pend-sub{font-size:12px;color:var(--c-text-3,#9898B0);}
+  .dash-pend-filtros{display:flex;gap:8px;flex-wrap:wrap;}
+  .dash-pend-filtros select{height:32px;border:1.5px solid var(--c-border,#E8E7E2);border-radius:7px;padding:0 9px;font-family:var(--font-sans,sans-serif);font-size:12.5px;background:#fff;max-width:300px;}
+  .dash-pend-resumo{font-size:13px;color:var(--c-text-2,#5C5C7A);margin-bottom:10px;}
+  .dash-pend-turma{border-top:1px solid var(--c-border,#E8E7E2);padding:10px 0;}
+  .dash-pend-th{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;margin-bottom:7px;}
+  .dash-pend-th strong{font-weight:600;color:var(--c-text-1,#1A1A2E);}
+  .dash-pend-th span{font-size:12px;color:var(--c-text-3,#9898B0);}
+  .dash-pend-chips{display:flex;gap:6px;flex-wrap:wrap;}
+  .dash-pend-chip{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 9px;border-radius:6px;font-size:12px;font-weight:500;font-family:var(--font-sans,sans-serif);border:1px solid transparent;cursor:pointer;}
+  .dash-pend-chip .material-icons-round{font-size:14px;}
+  .dash-pend-chip.r{background:#FCEBEB;color:#791F1F;border-color:#F7C1C1;}
+  .dash-pend-chip.a{background:#FAEEDA;color:#633806;border-color:#FAC775;}
+  .dash-pend-chip.c{background:#F5F4F0;color:#5C5C7A;border-color:#E8E7E2;cursor:default;}
+  .dash-pend-chip.r:hover,.dash-pend-chip.a:hover{filter:brightness(0.97);}
+  .dash-pend-mais{height:26px;padding:0 9px;border-radius:6px;border:1px dashed #C8C7C2;background:#fff;font-size:12px;color:var(--c-text-2,#5C5C7A);cursor:pointer;font-family:var(--font-sans,sans-serif);}
+  .dash-pend-leg{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--c-text-3,#9898B0);margin-top:10px;}
+  .dash-pend-leg span{display:inline-flex;align-items:center;gap:4px;}
+  .dash-pend-leg .material-icons-round{font-size:14px;}
+  .dash-pend-tab{width:100%;border-collapse:collapse;font-size:13px;}
+  .dash-pend-tab th{font-size:11px;font-weight:600;letter-spacing:0.4px;text-transform:uppercase;color:var(--c-text-3,#9898B0);text-align:left;padding:6px 6px;}
+  .dash-pend-tab td{padding:7px 6px;border-top:1px solid var(--c-border,#E8E7E2);}
+  .dash-pend-tab tbody tr{cursor:pointer;}
+  .dash-pend-tab tbody tr:hover{background:#FAFAF8;}
+  .dash-pend-tab td.n{text-align:center;font-family:var(--font-mono,monospace);}
+  .dash-pend-emdia{font-size:13px;color:var(--c-text-2,#5C5C7A);display:flex;align-items:center;gap:8px;}
+  .dash-pend-emdia .material-icons-round{font-size:18px;color:#2A9D8F;}
 
   /* ── Ocorrências pendentes ── */
   .dash-oco-wrap{display:flex;gap:20px;align-items:flex-start;margin-bottom:32px;}
@@ -218,6 +254,9 @@
 
 <!-- Idiomas lecionados aguardando validação (só admin e coordenação, quando houver) -->
 <div class="dash-idi" id="dash-idi" style="display:none;"></div>
+
+<!-- Pendências do diário (etapa 35): professor, coordenação e admin -->
+<div class="dash-pend" id="dash-pend" style="display:none;"></div>
 
 <!-- Atalhos -->
 <div class="dash-atalhos-titulo">Acesso rápido</div>
@@ -987,6 +1026,207 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     });
   }
 
+  // ── Pendências do diário (etapa 35) ─────────────────────────────────────────
+  // Tudo é calculado no banco (diario_pendencias): o Início recebe só a lista
+  // pronta. Professor: as próprias turmas. Coordenação: seletor de professor
+  // e, para quem tem idiomas coordenados no cadastro, "Meus idiomas / Todos".
+  // Admin: seletor de professor. Chamada direta ao Supabase (como a Grade por
+  // professor do f8), sem mudança no api.js.
+  var pend = { dados: null, escopo: 'meus', sel: '', abertas: {} };
+  var PEND_MAX_CHIPS = 8;
+
+  function rpcDiario(fn, params) {
+    var sb = window._supabase;
+    if (!sb) return Promise.resolve({ error: { message: 'Sessão não iniciada.' } });
+    return sb.rpc(fn, params).then(function(r) {
+      if (!r.error && window.Auth && typeof Auth.renovar === 'function') Auth.renovar();
+      return r;
+    });
+  }
+  function pendDM(iso) {
+    var p = String(iso || '').substring(0, 10).split('-');
+    return p.length === 3 ? p[2] + '/' + p[1] : String(iso || '');
+  }
+  function pendOntem(hojeIso) {
+    var d = new Date(String(hojeIso || '').substring(0, 10) + 'T12:00:00');
+    if (isNaN(d)) d = new Date();
+    d.setDate(d.getDate() - 1);
+    return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0');
+  }
+  function pendTotal(p) {
+    var n = 0;
+    ((p && p.turmas) || []).forEach(function(t) { n += (t.pendencias || []).length; });
+    return n;
+  }
+  function pendMaisAntiga(p) {
+    var m = '';
+    ((p && p.turmas) || []).forEach(function(t) {
+      (t.pendencias || []).forEach(function(x) { var d = String(x.data).substring(0, 10); if (!m || d < m) m = d; });
+    });
+    return m;
+  }
+  function pendNome(a, b) { return String(a || '').localeCompare(String(b || ''), 'pt-BR', { sensitivity: 'base' }); }
+
+  function carregarPendencias() {
+    if (['professor', 'coordenacao', 'admin'].indexOf(state.papel) === -1) return;
+    rpcDiario('diario_pendencias', { p_escopo: pend.escopo }).then(function(r) {
+      if (r.error) {
+        console.warn('Pendências do diário:', r.error.message);
+        return;
+      }
+      pend.dados = r.data || {};
+      pend.escopo = pend.dados.escopo || pend.escopo;
+      renderPendencias();
+    }).catch(function() {});
+  }
+
+  function abrirAulaNoDiario(turmaId, data) {
+    window.SGE_DIARIO_ABRIR = { turma_id: turmaId, data: String(data || '').substring(0, 10) };
+    if (typeof navegarPara === 'function') navegarPara('diario', 'Diário de aula');
+  }
+
+  // Etiqueta de uma aula. Na visão do professor, aula que passou do prazo de
+  // 15 dias fica cinza, sem clique, com "peça à coordenação". Para coordenação
+  // e admin continua clicável (eles não têm prazo).
+  function pendChip(t, x, visaoProfessor) {
+    var ambos = x.falta_freq && x.falta_cont;
+    var falta = ambos ? 'frequência e conteúdo' : (x.falta_freq ? 'frequência' : 'conteúdo');
+    var icone = ambos ? 'event_busy' : (x.falta_freq ? 'groups' : 'edit_note');
+    if (x.encerrado && visaoProfessor) {
+      return '<span class="dash-pend-chip c" title="O prazo de 15 dias para alterar esta aula terminou. A coordenação pode fazer o registro para você.">' +
+        '<span class="material-icons-round">support_agent</span>' + escTxt(pendDM(x.data)) + ' · ' + escTxt(falta) + ' · peça à coordenação</span>';
+    }
+    var titulo = x.encerrado
+      ? 'O prazo do professor para esta aula terminou; coordenação e admin podem registrar.'
+      : 'Abrir no Diário de aula';
+    return '<button type="button" class="dash-pend-chip ' + (ambos ? 'r' : 'a') + '" data-turma="' + escTxt(t.id) + '" data-data="' + escTxt(String(x.data).substring(0, 10)) + '" title="' + escTxt(titulo) + '">' +
+      '<span class="material-icons-round">' + icone + '</span>' + escTxt(pendDM(x.data)) + ' · ' + escTxt(falta) +
+      (x.encerrado ? ' · fora do prazo do professor' : '') + '</button>';
+  }
+
+  function pendLinhaEmDia(texto) {
+    return '<div class="dash-pend-emdia"><span class="material-icons-round">check_circle</span><span>' + texto + '</span></div>';
+  }
+
+  // Turmas de um professor (visão dele ou a escolhida pela coordenação)
+  function pendHtmlTurmas(prof, visaoProfessor) {
+    var turmas = (prof && prof.turmas) || [];
+    var comPend = turmas.filter(function(t) { return (t.pendencias || []).length; });
+    var n = pendTotal(prof);
+    if (!n) return pendLinhaEmDia('<strong style="color:var(--c-text-1,#1A1A2E);">Diário em dia.</strong> Nenhuma aula pendente até ontem.');
+    var emDia = turmas.length - comPend.length;
+    var h = '<div class="dash-pend-resumo">' + n + (n === 1 ? ' aula com pendência' : ' aulas com pendência') +
+      ' em ' + comPend.length + (comPend.length === 1 ? ' turma' : ' turmas') +
+      (emDia ? ' · ' + emDia + (emDia === 1 ? ' turma em dia' : ' turmas em dia') : '') + '</div>';
+    comPend.forEach(function(t) {
+      var lista = t.pendencias, aberta = !!pend.abertas[t.id];
+      var mostrar = aberta ? lista : lista.slice(0, PEND_MAX_CHIPS);
+      var detalhe = [String(t.dia_semana || '').replace(/,\s*/g, ', '), t.horario].filter(Boolean).join(' · ');
+      h += '<div class="dash-pend-turma"><div class="dash-pend-th"><strong>' + escTxt(t.codigo) + (t.estagio ? ' · ' + escTxt(t.estagio) : '') + '</strong>' +
+        '<span>' + escTxt(detalhe) + '</span></div><div class="dash-pend-chips">' +
+        mostrar.map(function(x) { return pendChip(t, x, visaoProfessor); }).join('') +
+        (lista.length > PEND_MAX_CHIPS && !aberta
+          ? '<button type="button" class="dash-pend-mais" data-mais="' + escTxt(t.id) + '">+ ' + (lista.length - PEND_MAX_CHIPS) + ' mais antiga(s)</button>' : '') +
+        '</div></div>';
+    });
+    h += '<div class="dash-pend-leg">' +
+      '<span><span class="material-icons-round">event_busy</span>nada registrado</span>' +
+      '<span><span class="material-icons-round">groups</span>falta a frequência</span>' +
+      '<span><span class="material-icons-round">edit_note</span>falta o conteúdo</span>' +
+      (visaoProfessor ? '<span><span class="material-icons-round">support_agent</span>passou o prazo de 15 dias: a coordenação registra para você</span>' : '') +
+      '<span>Clique numa data para abrir o Diário.</span></div>';
+    return h;
+  }
+
+  function renderPendencias() {
+    var box = el('dash-pend'), d = pend.dados;
+    if (!box || !d) return;
+    var profs = d.professores || [];
+    var ontem = pendOntem(d.hoje);
+    var titulo = '<span class="dash-pend-titulo"><span class="material-icons-round">menu_book</span>Pendências do diário</span>';
+
+    // Professor
+    if (state.papel === 'professor') {
+      if (!profs.length) { box.style.display = 'none'; return; }   // sem turma ativa no semestre
+      var eu = profs[0];
+      if (!pendTotal(eu)) {
+        box.className = 'dash-pend em-dia';
+        box.innerHTML = pendLinhaEmDia('<strong style="color:var(--c-text-1,#1A1A2E);">Diário em dia.</strong> Nenhuma aula com frequência ou conteúdo pendente até ontem (' + escTxt(ontem) + ').');
+      } else {
+        box.className = 'dash-pend';
+        box.innerHTML = '<div class="dash-pend-topo">' + titulo + '<span class="dash-pend-sub">até ontem, ' + escTxt(ontem) + '</span></div>' +
+          pendHtmlTurmas(eu, true);
+      }
+      box.style.display = '';
+      return;
+    }
+
+    // Coordenação e admin
+    var ord = profs.slice().sort(function(a, b) { return (pendTotal(b) - pendTotal(a)) || pendNome(a.nome, b.nome); });
+    var comPend = ord.filter(function(p) { return pendTotal(p) > 0; });
+    var total = 0;
+    comPend.forEach(function(p) { total += pendTotal(p); });
+    if (pend.sel && !profs.some(function(p) { return p.id === pend.sel; })) pend.sel = '';
+
+    var opcoes = '<option value="">Todos os professores (resumo)</option>' + ord.map(function(p) {
+      var n = pendTotal(p);
+      return '<option value="' + escTxt(p.id) + '"' + (p.id === pend.sel ? ' selected' : '') + '>' +
+        escTxt(p.nome) + ' (' + (n ? n : 'em dia') + ')</option>';
+    }).join('');
+    var filtroIdioma = d.tem_idiomas
+      ? '<select id="dash-pend-escopo" title="Professores das turmas de quais idiomas">' +
+          '<option value="meus"' + (d.escopo === 'meus' ? ' selected' : '') + '>Meus idiomas (' + escTxt((d.meus_idiomas || []).join(', ')) + ')</option>' +
+          '<option value="todos"' + (d.escopo === 'todos' ? ' selected' : '') + '>Todos os idiomas</option></select>'
+      : '';
+
+    var corpo, emDiaGeral = false;
+    if (!profs.length) {
+      corpo = pendLinhaEmDia('Nenhuma turma ativa no semestre' + (d.escopo === 'meus' ? ' nos seus idiomas.' : '.'));
+      emDiaGeral = true;
+    } else if (pend.sel) {
+      var escolhido = profs.filter(function(p) { return p.id === pend.sel; })[0];
+      corpo = pendHtmlTurmas(escolhido, false);
+    } else if (!comPend.length) {
+      corpo = pendLinhaEmDia('<strong style="color:var(--c-text-1,#1A1A2E);">Diário em dia.</strong> Todos os ' + ord.length + ' professores estão com frequência e conteúdo registrados até ontem.');
+      emDiaGeral = true;
+    } else {
+      corpo = '<div class="dash-pend-resumo">' + total + (total === 1 ? ' aula com pendência' : ' aulas com pendência') +
+        ' · ' + comPend.length + ' de ' + ord.length + ' professores</div>' +
+        '<table class="dash-pend-tab"><thead><tr><th>Professor</th><th style="text-align:center;">Turmas</th>' +
+        '<th style="text-align:center;">Aulas</th><th style="text-align:center;">Mais antiga</th></tr></thead><tbody>' +
+        comPend.map(function(p) {
+          var nT = (p.turmas || []).filter(function(t) { return (t.pendencias || []).length; }).length;
+          return '<tr data-prof="' + escTxt(p.id) + '" title="Ver as pendências deste professor"><td>' + escTxt(p.nome) + '</td>' +
+            '<td class="n">' + nT + '</td><td class="n">' + pendTotal(p) + '</td><td class="n">' + escTxt(pendDM(pendMaisAntiga(p))) + '</td></tr>';
+        }).join('') + '</tbody></table>';
+    }
+
+    box.className = 'dash-pend' + (emDiaGeral ? ' em-dia' : '');
+    box.innerHTML = '<div class="dash-pend-topo">' + titulo +
+      '<div class="dash-pend-filtros">' + filtroIdioma + '<select id="dash-pend-prof">' + opcoes + '</select></div></div>' +
+      '<div class="dash-pend-sub" style="margin:-2px 0 10px;">Aulas do semestre até ontem (' + escTxt(ontem) + ') sem frequência e/ou sem conteúdo.</div>' +
+      corpo;
+    box.style.display = '';
+  }
+
+  // Cliques e trocas no cartão (um só ouvinte, vale depois de cada redesenho)
+  function ligarEventosPendencias() {
+    var box = el('dash-pend');
+    if (!box) return;
+    box.addEventListener('click', function(e) {
+      var chip = e.target.closest('button.dash-pend-chip');
+      if (chip) { abrirAulaNoDiario(chip.getAttribute('data-turma'), chip.getAttribute('data-data')); return; }
+      var mais = e.target.closest('[data-mais]');
+      if (mais) { pend.abertas[mais.getAttribute('data-mais')] = true; renderPendencias(); return; }
+      var linha = e.target.closest('tr[data-prof]');
+      if (linha) { pend.sel = linha.getAttribute('data-prof'); renderPendencias(); }
+    });
+    box.addEventListener('change', function(e) {
+      if (e.target.id === 'dash-pend-prof') { pend.sel = e.target.value; renderPendencias(); }
+      if (e.target.id === 'dash-pend-escopo') { pend.escopo = e.target.value; pend.sel = ''; carregarPendencias(); }
+    });
+  }
+
   // ── Init ──────────────────────────────────────────────────────────────────────
   function init() {
     // App.usuario/App.semestre vêm de index.html (onLoginSucesso/carregarShell)
@@ -1021,6 +1261,8 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     renderCiclo();
     carregarDisp();
     carregarIdiomasPendentes();
+    ligarEventosPendencias();
+    carregarPendencias();
     renderAtalhos(state.papel);
     carregarOcorrencias();
 
