@@ -245,6 +245,11 @@
   .oco-nota-restrita .material-icons-round{font-size:14px;flex-shrink:0;margin-top:1px;}
   .btn-oco-acao.derivar{color:#2E2A4A;}
   .btn-oco-acao.corrigir{border-color:#457B9D;color:#185FA5;}
+  /* Etapa 34: painel "Para mim" — ciente, encaminhar, nova */
+  .btn-oco-acao.ciente{border-color:#2A9D8F;color:#1A6E65;}
+  .btn-oco-acao.encaminhar{border-color:#457B9D;color:#185FA5;}
+  .oco-badge-nova{display:inline-flex;align-items:center;padding:1px 6px;border-radius:10px;font-size:10px;font-weight:700;background:#E63946;color:#fff;}
+  .oco-enviada{margin-bottom:10px;}
   /* Caixas de reabrir (justificativa) e corrigir (motivo) — etapa 29 */
   .oco-caixa-acao{display:none;border:1px solid var(--c-border,#E8E7E2);border-radius:8px;padding:10px 12px;margin:0 0 12px;background:#FAFAF8;}
   .oco-caixa-acao.show{display:block;}
@@ -680,29 +685,18 @@
           </div>
         </div>
         <div class="form-field span2">
-          <label>Notificar (destinatarios)</label>
-          <div style="display:flex;flex-wrap:wrap;gap:10px;padding:6px 0 10px;">
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
-              <input type="checkbox" id="oco-dest-coord" value="coordenacao" style="accent-color:#E63946;width:15px;height:15px;">
-              <span id="oco-dest-coord-txt">Coordenacao</span>
-            </label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;" id="oco-dest-sec-wrap">
-              <input type="checkbox" id="oco-dest-sec" value="secretaria" style="accent-color:#E63946;width:15px;height:15px;">
-              Secretaria
-            </label>
-          </div>
-          <div id="oco-dest-prof-wrap">
-          <label style="font-size:11px;font-weight:600;letter-spacing:0.5px;text-transform:uppercase;color:var(--c-text-3,#9898B0);display:block;margin-bottom:5px;">Professor(a) da turma</label>
-          <select class="form-input" id="oco-dest-prof-sel" multiple style="height:80px;padding:6px 8px;font-size:13px;">
-            <option value="" disabled>Carregando professores...</option>
-          </select>
-          <span style="font-size:11px;color:var(--c-text-3,#9898B0);">Segure Ctrl para selecionar mais de um professor.</span>
-          </div>
-          <span style="font-size:11px;color:var(--c-text-3,#9898B0);display:none;" id="oco-dest-restrita-hint">Ocorrência restrita: secretaria e professores não podem ser notificados.</span>
+          <label>Avisar (destinatários — opcional)</label>
+          <!-- Montado por SGE_OCO.seletor (ocorrencias-comum.js, etapa 34).
+               O semestre de referência é o atual, preenchido pelo banco. -->
+          <div id="oco-dest-seletor"></div>
         </div>
-        <div class="form-field span2">
-          <label>Semestre de referencia (opcional)</label>
-          <input type="text" class="form-input" id="oco-semestre-ref" placeholder="Ex: 2025.1">
+        <div class="form-field span2" id="oco-acompanhar-wrap">
+          <label class="oco-restrita-check" style="font-weight:500;">
+            <input type="checkbox" id="oco-acompanhar" checked style="accent-color:#E63946;">
+            <span class="material-icons-round" style="color:#E63946;">push_pin</span>
+            <span>Acompanhar no meu painel</span>
+          </label>
+          <span class="oco-restrita-hint">A ocorrência fica no seu "Para mim", no Início, até você marcar "Ciente". Desmarcado: ela só aparece para você quando alguém responder, resolver ou reabrir.</span>
         </div>
       </div>
     </div>
@@ -748,6 +742,8 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     ocoPainelAtivo:  'ficha',
     _usuarioId:      '',
     ocoAlunoId:      null,
+    ocoSeletor:      null,   // destinatários do modal "Nova ocorrência" (etapa 34)
+    ocoAbrirId:      null,   // ocorrência a abrir ao chegar pelo Início ("Ver aluno")
     // Público-alvo: tipos vindos do banco e o valor que o select deve mostrar
     tiposPublico:        [],
     tiposPublicoCarregados: false,
@@ -1532,6 +1528,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
           Escopo:       o.restrita_escopo || 'coordenacao',
           OrigemID:     o.origem_ocorrencia_id || '',
           Permissoes:   o.oco_permissoes || {},   // calculadas no banco (etapa 29)
+          Caixa:        o.oco_caixa || {},        // situação no painel "Para mim" (etapa 34)
         };
       }) : [];
       renderOcoLista();
@@ -1577,7 +1574,8 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
       state.ocoLista.forEach(function(o) {
         html += '<div class="oco-card'+(o.Restrita?' restrita':'')+'" data-oco-id="'+escTxt(o.OcorrenciaID)+'">'+
           '<div class="oco-card-header"><span class="oco-card-titulo">'+escTxt(o.Titulo)+'</span>'+ocoBadgeTipo(o.Tipo)+'</div>'+
-          '<div class="oco-card-meta">'+ocoBadgeRestrita(o)+ocoBadgeStatus(o.Status)+'<span>'+escTxt(ocoFmtData(o.DataCriacao))+'</span></div>'+
+          '<div class="oco-card-meta">'+(o.Caixa && o.Caixa.na_caixa && o.Caixa.nova ? '<span class="oco-badge-nova">Nova</span>' : '')+
+            ocoBadgeRestrita(o)+ocoBadgeStatus(o.Status)+'<span>'+escTxt(ocoFmtData(o.DataCriacao))+'</span></div>'+
         '</div>';
       });
     }
@@ -1595,6 +1593,12 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
         if (oco) abrirDetalheOco(oco);
       });
     });
+    // Chegou pelo Início ("Ver aluno"): abre a ocorrência indicada.
+    if (state.ocoAbrirId) {
+      var alvo = state.ocoLista.find(function(o){ return o.OcorrenciaID === state.ocoAbrirId; });
+      state.ocoAbrirId = null;
+      if (alvo) abrirDetalheOco(alvo);
+    }
   }
 
   function abrirDetalheOco(oco) {
@@ -1622,6 +1626,14 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     }
     if (perm.excluir) {
       acoesHtml += '<button class="btn-oco-acao excluir" id="btn-oco-excluir"><span class="material-icons-round">delete</span>Excluir</button>';
+    }
+    // Etapa 34: encaminhar (admin, coordenação, autor) e "ciente" (sai do meu painel)
+    if (perm.encaminhar) {
+      acoesHtml += '<button class="btn-oco-acao encaminhar" id="btn-oco-encaminhar"><span class="material-icons-round">forward</span>Encaminhar</button>';
+    }
+    var caixa = oco.Caixa || {};
+    if (caixa.na_caixa) {
+      acoesHtml += '<button class="btn-oco-acao ciente" id="btn-oco-ciente" title="Tira esta ocorrência do seu painel no Início"><span class="material-icons-round">done_all</span>Ciente</button>';
     }
     var exigeJust = !!perm.reabrir_justificativa;
     var caixaReabrir = resolvida && perm.mudar_status ?
@@ -1661,9 +1673,11 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
       '<div class="oco-detalhe-header"><button class="btn-oco-voltar" id="btn-oco-voltar"><span class="material-icons-round">arrow_back</span>Voltar</button><span class="oco-detalhe-titulo">'+escTxt(oco.Titulo)+'</span></div>'+
       '<div class="oco-detalhe-meta">'+ocoBadgeRestrita(oco)+ocoBadgeTipo(oco.Tipo)+ocoBadgeStatus(oco.Status)+'<span>'+escTxt(ocoFmtData(oco.DataCriacao))+'</span></div>'+
       notaHtml+
+      '<div class="oco-enviada" id="oco-enviada"></div>'+
       '<div class="oco-detalhe-desc">'+escTxt(oco.Descricao)+'</div>'+
       (acoesHtml?'<div class="oco-acoes-detalhe">'+acoesHtml+'</div>':'')+
       caixaReabrir+caixaCorrigir+
+      '<div id="oco-caixa-encaminhar"></div>'+
       '<div class="oco-thread-titulo">Respostas</div>'+
       '<div id="oco-thread-corpo"><div class="oco-spinner"></div></div>'+
       '<div class="oco-reply-wrap"><textarea class="oco-reply-input" id="oco-reply-input" placeholder="Escreva uma resposta..." rows="2"></textarea>'+
@@ -1691,7 +1705,35 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     el('btn-oco-derivar')  && el('btn-oco-derivar').addEventListener('click',  function(){ abrirModalNovaOco(oco); });
     el('btn-oco-reply').addEventListener('click', enviarResposta);
     el('oco-reply-input').addEventListener('keydown', function(e){ if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)) enviarResposta(); });
+    // Etapa 34
+    if (window.SGE_OCO) SGE_OCO.enviadaPara(el('oco-enviada'), oco.OcorrenciaID);
+    el('btn-oco-encaminhar') && el('btn-oco-encaminhar').addEventListener('click', function(){
+      if (!window.SGE_OCO) return;
+      el('oco-caixa-reabrir') && el('oco-caixa-reabrir').classList.remove('show');
+      el('oco-caixa-corrigir') && el('oco-caixa-corrigir').classList.remove('show');
+      SGE_OCO.encaminhar(el('oco-caixa-encaminhar'),
+        { ocorrenciaId: oco.OcorrenciaID, alunoId: state.ocoAlunoId, turmaId: oco.TurmaID, restrita: oco.Restrita },
+        function(){ SGE_OCO.enviadaPara(el('oco-enviada'), oco.OcorrenciaID); });
+    });
+    el('btn-oco-ciente') && el('btn-oco-ciente').addEventListener('click', function(){ marcarCienteOco(oco, this); });
+    if (caixa.envolvido) {
+      postApi('ocorrencias.marcarVista', { id: oco.OcorrenciaID }).then(function(res){
+        if (res && res.sucesso && oco.Caixa) oco.Caixa.nova = false;
+      }).catch(function(){});
+    }
     carregarRespostas(oco.OcorrenciaID);
+  }
+
+  function marcarCienteOco(oco, btn) {
+    if(btn) btn.disabled=true;
+    postApi('ocorrencias.marcarCiente', { id: oco.OcorrenciaID }).then(function(res){
+      if(btn) btn.disabled=false;
+      if(!res.sucesso){ if(typeof toast==='function') toast(res.mensagem||'Erro.','error'); return; }
+      if(typeof toast==='function') toast('Ocorrência retirada do seu painel.','success');
+      if (oco.Caixa) { oco.Caixa.na_caixa = false; oco.Caixa.nova = false; }
+      if (window.SGE_OCO) SGE_OCO.atualizarContador();
+      abrirDetalheOco(oco);
+    }).catch(function(){ if(btn) btn.disabled=false; if(typeof toast==='function') toast('Erro de comunicação.','error'); });
   }
 
   function voltarListaOco() {
@@ -1753,6 +1795,12 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
         if(!res.sucesso){ if(typeof toast==='function') toast(res.mensagem||'Erro.','error'); return; }
         if(typeof toast==='function') toast(novoStatus==='PENDENTE'?'Ocorrência reaberta.':'Status atualizado.','success');
         var oco = state.ocoLista.find(function(o){ return o.OcorrenciaID===ocoId; });
+        // Quem resolve fica "ciente" automaticamente (etapa 34)
+        if(oco && novoStatus==='RESOLVIDA' && oco.Caixa){ oco.Caixa.na_caixa=false; oco.Caixa.nova=false; }
+        // Encaminhar só vale para pendentes (mesma regra do banco)
+        if(oco && oco.Permissoes) oco.Permissoes.encaminhar = novoStatus==='PENDENTE' &&
+          (ocoTemPrivilegio() || (oco.CriadoPor===state._usuarioId && !oco.Restrita));
+        if (window.SGE_OCO) SGE_OCO.atualizarContador();
         if(oco){ oco.Status=novoStatus; abrirDetalheOco(oco); }
       }).catch(function(){ if(typeof toast==='function') toast('Erro de comunicação.','error'); });
   }
@@ -1796,8 +1844,12 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     origem = (origem && origem.OcorrenciaID) ? origem : null;
     state.ocoOrigem = origem;
     ['oco-tipo','oco-titulo','oco-descricao'].forEach(function(id){ var e=el(id); if(e) e.value=''; });
-    ['oco-dest-coord','oco-dest-sec'].forEach(function(id){ var e=el(id); if(e) e.checked=false; });
     var chk=el('oco-restrita'); if(chk){ chk.checked=false; chk.disabled=!!origem; }
+    if(el('oco-acompanhar')) el('oco-acompanhar').checked = true;   // padrão: acompanhar (etapa 34)
+    // Destinatários (etapa 34): seletor comum, opcional
+    state.ocoSeletor = (window.SGE_OCO && el('oco-dest-seletor'))
+      ? SGE_OCO.seletor(el('oco-dest-seletor'), { alunoId: state.ocoAlunoId, turmaId: origem ? origem.TurmaID : '' })
+      : null;
     var esc=el('oco-escopo');
     if(esc){
       Array.from(esc.options).forEach(function(op){ op.hidden = OCO_ESCOPOS_DISPONIVEIS.indexOf(op.value) === -1; });
@@ -1819,40 +1871,19 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     }
     atualizarModoRestrita();
     carregarTurmasOco(origem ? origem.TurmaID : '');
-    var sel=el('oco-dest-prof-sel');
-    if(sel){
-      sel.innerHTML='<option value="" disabled>Carregando...</option>';
-      postApi('ocorrencias.professoresDasTurmas', { alunoId: state.ocoAlunoId, aluno_id: state.ocoAlunoId }) // api.js lê "alunoId"
-        .then(function(res){
-          sel.innerHTML='';
-          var profs = (res.sucesso&&res.dados) ? res.dados : [];
-          if(profs.length){
-            profs.forEach(function(p){
-              var opt=document.createElement('option');
-              opt.value=p.UsuarioID||p.id;
-              opt.textContent=p.Nome||(p.usuarios&&p.usuarios.nome)||'—';
-              sel.appendChild(opt);
-            });
-          } else {
-            sel.innerHTML='<option value="" disabled>Nenhum professor encontrado</option>';
-          }
-        }).catch(function(){ sel.innerHTML='<option value="" disabled>Erro ao carregar</option>'; });
-    }
     if(el('oco-modal-alerta')) el('oco-modal-alerta').classList.remove('show');
     if(el('oco-modal-overlay')) el('oco-modal-overlay').style.display='flex';
   }
 
   function fecharModalNovaOco() { state.ocoOrigem=null; if(el('oco-modal-overlay')) el('oco-modal-overlay').style.display='none'; }
 
-  // Liga/desliga a aparência "restrita" do modal: esconde secretaria e
-  // professores (não podem receber uma restrita) e avisa quem vai perder o acesso.
+  // Liga/desliga a aparência "restrita" do modal: o seletor esconde secretaria
+  // e professores (não podem receber uma restrita) e avisa quem vai perder o acesso.
   function atualizarModoRestrita(veioDoClique) {
     var restrita = !!(el('oco-restrita') && el('oco-restrita').checked);
-    if(el('oco-dest-sec-wrap'))  el('oco-dest-sec-wrap').style.display  = restrita ? 'none' : 'flex';
-    if(el('oco-dest-prof-wrap')) el('oco-dest-prof-wrap').style.display = restrita ? 'none' : 'block';
-    if(el('oco-dest-restrita-hint')) el('oco-dest-restrita-hint').style.display = restrita ? 'block' : 'none';
-    if(el('oco-dest-coord-txt')) el('oco-dest-coord-txt').textContent = restrita ? 'Notificar a coordenação' : 'Coordenacao';
-    if(restrita && veioDoClique && el('oco-dest-coord')) el('oco-dest-coord').checked = true;
+    if (state.ocoSeletor) state.ocoSeletor.definirRestrita(restrita, veioDoClique);
+    // Quem não é admin/coordenação perde o acesso à restrita: não há o que acompanhar.
+    if(el('oco-acompanhar-wrap')) el('oco-acompanhar-wrap').style.display = (restrita && !ocoTemPrivilegio()) ? 'none' : '';
     if(el('oco-escopo')) el('oco-escopo').style.display = (restrita && OCO_ESCOPOS_DISPONIVEIS.length > 1) ? 'block' : 'none';
     var aviso=el('oco-aviso-restrita');
     if(aviso) aviso.classList.toggle('show', restrita && !ocoTemPrivilegio());
@@ -1883,6 +1914,8 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
         if(turmaPreferida && Array.from(sel.options).some(function(o){ return o.value===turmaPreferida; })){ sel.value=turmaPreferida; if(hint) hint.textContent='Mesma turma da ocorrência de origem.'; }
         else if(turmas.length===1){ sel.value=turmas[0].id||turmas[0].TurmaID; if(hint) hint.textContent='Turma preenchida automaticamente.'; }
         else if(hint) hint.textContent='Selecione a turma correta.';
+        // Professor(a) da turma escolhida já vem marcado entre os destinatários
+        if (state.ocoSeletor) state.ocoSeletor.definirTurma(sel.value);
       }).catch(function(){ sel.innerHTML='<option value="">Erro ao carregar turmas</option>'; });
   }
 
@@ -1906,12 +1939,9 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     }
     if(restrita && !ocoTemPrivilegio() &&
        !confirm('Esta ocorrência ficará restrita à coordenação.\n\nDepois de registrar, você não poderá mais vê-la nem acompanhar as respostas. Deseja continuar?')) return;
-    var dests=[];
-    if(el('oco-dest-coord')&&el('oco-dest-coord').checked) dests.push('coordenacao-role');
-    if(el('oco-dest-sec')  &&el('oco-dest-sec').checked)   dests.push('secretaria-role');
-    var profSel=el('oco-dest-prof-sel');
-    if(profSel) Array.from(profSel.options).forEach(function(opt){ if(opt.selected&&opt.value) dests.push(opt.value); });
-    if(restrita) dests=[];   // na restrita, quem avisa a coordenação é o banco
+    // Destinatários opcionais (etapa 34); na restrita o seletor só oferece
+    // coordenação e admin, e o banco confere de novo.
+    var dests = state.ocoSeletor ? state.ocoSeletor.ler() : [];
     var btn=el('oco-btn-salvar');
     if(btn){ btn.disabled=true; btn.classList.add('loading'); }
     postApi('ocorrencias.criar', {
@@ -1920,14 +1950,14 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
       tipo:          tipo,
       titulo:        titulo,
       descricao:     descricao,
-      // '-role' agora é resolvido no backend para todos os usuários ativos
-      // daquele papel (ex.: 'coordenacao-role' → toda a coordenação) — não
-      // filtramos mais aqui, ou a notificação por papel nunca chegava a ninguém.
+      // '-role' é resolvido no banco para as pessoas ativas daquele papel
+      // (ex.: 'coordenacao-role' → toda a coordenação); cada uma tem o
+      // próprio "ciente" no painel.
       destinatarios: dests,
       restrita:      restrita,
       escopo:        restrita ? (el('oco-escopo') ? el('oco-escopo').value : 'coordenacao') : undefined,
-      notificar_coordenacao: restrita ? !!(el('oco-dest-coord') && el('oco-dest-coord').checked) : undefined,
       origem_ocorrencia_id:  origem ? origem.OcorrenciaID : undefined,
+      acompanhar:    !!(el('oco-acompanhar') && el('oco-acompanhar').checked) && !(restrita && !ocoTemPrivilegio()),
     }).then(function(res){
       if(btn){ btn.disabled=false; btn.classList.remove('loading'); }
       if(!res.sucesso){ var a=el('oco-modal-alerta'),m=el('oco-modal-alerta-msg'); if(a)a.className='oco-alerta show erro'; if(m)m.textContent=res.mensagem||'Erro.'; return; }
@@ -1940,6 +1970,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
       }
       if(state.ocoSelecionada) voltarListaOco();
       carregarOcorrencias();
+      if (window.SGE_OCO && res.dados && res.dados.acompanhando) SGE_OCO.atualizarContador();
     }).catch(function(){
       if(btn){ btn.disabled=false; btn.classList.remove('loading'); }
       var a=el('oco-modal-alerta'),m=el('oco-modal-alerta-msg'); if(a)a.className='oco-alerta show erro'; if(m)m.textContent='Erro de comunicação.';
@@ -1987,6 +2018,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     el('oco-btn-cancelar')       && el('oco-btn-cancelar').addEventListener('click', fecharModalNovaOco);
     el('oco-btn-salvar')         && el('oco-btn-salvar').addEventListener('click', salvarNovaOco);
     el('oco-restrita')           && el('oco-restrita').addEventListener('change', function(){ atualizarModoRestrita(true); });
+    el('oco-turma')              && el('oco-turma').addEventListener('change', function(){ if (state.ocoSeletor) state.ocoSeletor.definirTurma(this.value); });
     el('oco-modal-overlay')      && el('oco-modal-overlay').addEventListener('click',function(e){ if(e.target===this) fecharModalNovaOco(); });
     el('motivo-btn-fechar')      && el('motivo-btn-fechar').addEventListener('click', fecharModalMotivo);
     el('motivo-btn-cancelar')    && el('motivo-btn-cancelar').addEventListener('click', fecharModalMotivo);
@@ -2011,6 +2043,26 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     carregarAlunos();
     // Só quem cadastra/edita aluno abre o formulário com o select de público-alvo.
     if (state.podeEditar) carregarTiposPublico();
+    abrirAlunoPedido();
+  }
+
+  // Chegou pelo Início ("Ver aluno", etapa 34): abre a ficha do aluno e,
+  // se indicada, a ocorrência na aba Ocorrências.
+  function abrirAlunoPedido() {
+    var pedido = window.SGE_ABRIR_ALUNO;
+    window.SGE_ABRIR_ALUNO = null;
+    if (!pedido || !pedido.aluno_id) return;
+    postApi('alunos.porId', { id: pedido.aluno_id }).then(function(res) {
+      if (!res.sucesso || !res.dados) {
+        if (typeof toast === 'function') toast(res.mensagem || 'Não foi possível abrir o aluno.', 'error');
+        return;
+      }
+      selecionarAluno(normalizar(res.dados));
+      if (pedido.ocorrencia_id) {
+        state.ocoAbrirId = pedido.ocorrencia_id;
+        mostrarAbaPainel('ocorrencias');
+      }
+    }).catch(function() {});
   }
 
   if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded',init); } else { init(); }
