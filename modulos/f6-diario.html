@@ -3,6 +3,8 @@
   Filtros de busca e professor nos cards das turmas (11/11/2026).
   Etapa 35 (28/11/2026): prazo de 15 dias para o professor alterar uma aula
   (depois disso, só leitura) e abertura direta de turma + data vinda do Início.
+  Etapa 36 (04/12/2026): o conteúdo não tem mais prazo; depois dos 15 dias, a
+  mudança na FREQUÊNCIA vira um pedido que a coordenação autoriza.
   postApi usa getSessaoAtiva() no back-end para obter o token,
   evitando dependência de variáveis globais entre iframes do Apps Script.
 -->
@@ -144,8 +146,25 @@
   .diario-prazo.info .material-icons-round{color:#457B9D;}
   .diario-prazo.leitura{background:#EEF4F8;border:1px solid rgba(69,123,157,0.30);color:#1C3D63;}
   .diario-prazo.leitura .material-icons-round{color:#457B9D;}
-  .diario-aula-wrap.somente-leitura .freq-btn,.diario-aula-wrap.somente-leitura .btn-freq-rapido{opacity:0.45;cursor:not-allowed;}
-  .diario-aula-wrap.somente-leitura .conteudo-textarea{background:#FAFAF8;color:var(--c-text-2,#5C5C7A);}
+  .diario-prazo strong{color:inherit;}
+  /* Pedido de alteração de frequência (etapa 36) */
+  .diario-pedido-box{display:none;border:1.5px solid #E9C46A;background:#FEFBF0;border-radius:10px;padding:12px 16px;margin-bottom:14px;}
+  .diario-pedido-box.show{display:block;}
+  .diario-pedido-box b{display:block;font-size:13px;color:#5C4200;margin-bottom:6px;}
+  .diario-pedido-box textarea{width:100%;min-height:54px;border:1.5px solid #E9C46A;border-radius:7px;padding:8px 10px;font-family:var(--font-sans,sans-serif);font-size:13px;resize:vertical;box-sizing:border-box;background:#fff;outline:none;}
+  .diario-pedido-box textarea:focus{border-color:#D4A843;}
+  .diario-pedido-box small{display:block;font-size:12px;color:#7A5C00;margin-top:6px;line-height:1.45;}
+  .diario-pedido-status{display:none;border-radius:10px;padding:12px 16px;margin-bottom:14px;font-size:13px;line-height:1.5;}
+  .diario-pedido-status.show{display:block;}
+  .diario-pedido-status.pendente{background:#FEFBF0;border:1px solid #E9C46A;color:#5C4200;}
+  .diario-pedido-status.autorizado{background:rgba(42,157,143,0.08);border:1px solid rgba(42,157,143,0.25);color:#1A6E65;}
+  .diario-pedido-status.nao_autorizado{background:rgba(230,57,70,0.06);border:1px solid rgba(230,57,70,0.22);color:#8A1C25;}
+  .diario-pedido-status .dps-topo{display:flex;align-items:center;gap:6px;font-weight:600;}
+  .diario-pedido-status .dps-topo .material-icons-round{font-size:18px;}
+  .diario-pedido-status ul{margin:6px 0 0;padding-left:20px;}
+  .diario-pedido-status .dps-acoes{margin-top:8px;}
+  .diario-pedido-status button{height:28px;padding:0 10px;border-radius:6px;border:1.5px solid #D4A843;background:#fff;color:#5C4200;font-size:12px;font-weight:500;cursor:pointer;font-family:var(--font-sans,sans-serif);}
+  .freq-tabela tr.freq-mudou td{background:rgba(233,196,106,0.13);}
   .diario-loading{display:flex;align-items:center;justify-content:center;gap:10px;padding:32px 0;color:var(--c-text-3,#9898B0);font-size:13.5px;}
   .diario-loading .spinner-sm{width:20px;height:20px;border:2px solid var(--c-border,#E8E7E2);border-top-color:#E63946;border-radius:50%;animation:spin-d6 0.7s linear infinite;}
 </style>
@@ -225,6 +244,9 @@
       <span id="diario-prazo-msg"></span>
     </div>
 
+    <!-- Pedido de alteração de frequência (etapa 36): situação do pedido desta aula -->
+    <div class="diario-pedido-status" id="diario-pedido-status"></div>
+
     <div class="diario-paineis">
       <div class="painel">
         <div class="painel-header">
@@ -283,10 +305,17 @@
       </div>
     </div>
 
+    <!-- Motivo do pedido (etapa 36): aparece quando o professor muda a frequência fora do prazo -->
+    <div class="diario-pedido-box" id="diario-pedido-box">
+      <b>Motivo do pedido de alteração da frequência <span style="color:#E63946;">*</span></b>
+      <textarea id="diario-pedido-motivo" maxlength="500" placeholder="Explique à coordenação o que aconteceu (ex.: a aluna estava presente e marquei falta por engano; recebi atestado médico em 20/11)."></textarea>
+      <small id="diario-pedido-resumo"></small>
+    </div>
+
     <div class="diario-rodape">
       <div class="diario-rodape-info">
         <span class="material-icons-round">info</span>
-        Registros anteriores serão substituídos ao salvar.
+        <span id="diario-rodape-txt">Registros anteriores serão substituídos ao salvar.</span>
       </div>
       <div style="display:flex;gap:10px;">
         <button class="btn-diario btn-secundario" id="diario-btn-voltar-data">
@@ -314,6 +343,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     conteudoOriginal:'', contFaltas:{}, jaRegistrado:false,
     papel:'', usuarioId:'',
     somenteLeitura:false, prazo:null,
+    modoPedido:false, pedidos:[], tocados:{},   // etapa 36
   };
 
   // Chamada direta a uma função do banco (etapa 35), como na Grade por
@@ -767,10 +797,14 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     el('freq-tabela').style.display='none';
     el('historico-corpo').innerHTML='<div class="historico-vazio">Carregando…</div>';
     el('diario-conteudo').value=''; atualizarContador();
-    S.frequencias={}; S.freqOriginal={}; S.contFaltas={}; S.jaRegistrado=false; S.conteudoOriginal='';
-    S.prazo=null; aplicarPrazo();
+    S.frequencias={}; S.freqOriginal={}; S.contFaltas={}; S.jaRegistrado=false; S.conteudoOriginal=''; S.tocados={};
+    S.prazo=null; S.pedidos=[]; aplicarPrazo(); renderPedidoAula();
+    if(el('diario-pedido-motivo')) el('diario-pedido-motivo').value='';
 
     var turmaUuid=S.turmaSel.id, dataISO=S.dataSel;
+
+    // Pedidos de alteração desta aula (etapa 36)
+    carregarPedidosAula();
 
     // Prazo de 15 dias desta aula (etapa 35). Se a função ainda não existir
     // no banco, o Diário funciona como antes.
@@ -833,45 +867,182 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
   }
 
   // =========================================================
-  // PRAZO DE 15 DIAS (etapa 35)
-  // Professor: até 15 dias depois do primeiro registro da aula (frequência ou
-  // conteúdo). Depois disso a aula abre só para leitura e quem corrige é a
-  // coordenação. Admin e coordenação não têm prazo. A regra vale no banco;
-  // aqui é só o aviso e o bloqueio dos botões.
+  // PRAZO DE 15 DIAS (etapas 35 e 36)
+  // Vale só para a FREQUÊNCIA, contado do primeiro registro de frequência da
+  // aula. O conteúdo o professor corrige a qualquer momento.
+  // Depois do prazo, a mudança na frequência vira um PEDIDO: o professor
+  // marca o que muda, escreve o motivo e envia; a coordenação do idioma (ou
+  // um admin) autoriza no Início e o banco aplica. Admin e coordenação não
+  // têm prazo. A regra vale no banco; aqui é o aviso e o formulário.
   // =========================================================
   function aplicarPrazo() {
     var box=el('diario-prazo'), msg=el('diario-prazo-msg'), ic=el('diario-prazo-icone');
     var p=S.prazo, prof=S.papel==='professor';
-    S.somenteLeitura=!!(prof && p && p.encerrado);
-    var wrap=el('diario-step-aula');
-    if(wrap) wrap.classList.toggle('somente-leitura',S.somenteLeitura);
+    S.somenteLeitura=false;
+    S.modoPedido=!!(prof && p && p.encerrado);
+    var rodTxt=el('diario-rodape-txt');
+    if(rodTxt) rodTxt.textContent=S.modoPedido
+      ? 'O conteúdo é salvo na hora. A frequência só muda depois que a coordenação autorizar o pedido.'
+      : 'Registros anteriores serão substituídos ao salvar.';
 
-    var ta=el('diario-conteudo'); if(ta) ta.readOnly=S.somenteLeitura;
-    document.querySelectorAll('#freq-tbody .freq-justificativa input').forEach(function(i){ i.readOnly=S.somenteLeitura; });
-    ['btn-todos-p','btn-todos-f'].forEach(function(id){ if(el(id)) el(id).disabled=S.somenteLeitura; });
-    if(el('diario-btn-salvar')) el('diario-btn-salvar').style.display=S.somenteLeitura?'none':'';
-    var rodInfo=document.querySelector('#diario-step-aula .diario-rodape-info');
-    if(rodInfo) rodInfo.style.visibility=S.somenteLeitura?'hidden':'';
-
-    if(!box||!msg) return;
-    var texto='', classe='info', icone='schedule';
-    if(p && p.prazo_fim){
-      var fim=dataCurta(p.prazo_fim);
-      if(prof && p.encerrado){
-        classe='leitura'; icone='support_agent';
-        texto='O prazo para alterar esta aula terminou em <strong>'+escTxt(fim)+'</strong> (15 dias depois do primeiro registro). '+
-              'Você pode consultar o que foi registrado. Se precisar corrigir algo, peça à coordenação: ela pode fazer a alteração para você.';
-      } else if(prof){
-        texto='Você pode alterar este registro até <strong>'+escTxt(fim)+'</strong>.';
-      } else if(p.encerrado){
-        texto='O prazo do professor para alterar esta aula terminou em <strong>'+escTxt(fim)+'</strong>. Coordenação e admin continuam podendo alterar.';
+    if(box && msg){
+      var texto='', classe='info', icone='schedule';
+      if(p && p.prazo_fim){
+        var fim=dataCurta(p.prazo_fim);
+        if(prof && p.encerrado){
+          classe='leitura'; icone='how_to_reg';
+          texto='O prazo para alterar a <strong>frequência</strong> desta aula terminou em <strong>'+escTxt(fim)+'</strong> (15 dias depois do primeiro registro). '+
+                'Mudanças na <strong>frequência</strong> agora precisam da <strong>autorização da coordenação</strong>: marque o que precisa mudar, escreva o motivo e clique em <strong>Enviar pedido</strong>. '+
+                'O <strong>conteúdo</strong> você continua corrigindo normalmente, sem autorização.';
+        } else if(prof){
+          texto='Você pode alterar a <strong>frequência</strong> desta aula até <strong>'+escTxt(fim)+'</strong>. Depois disso, mudanças na frequência precisam da autorização da coordenação. '+
+                'O conteúdo pode ser corrigido a qualquer momento.';
+        } else if(p.encerrado){
+          texto='O prazo do professor para alterar a frequência desta aula terminou em <strong>'+escTxt(fim)+'</strong>. Coordenação e admin continuam podendo alterar direto.';
+        }
+      } else if(prof && p){
+        texto='Depois de salvar, você terá 15 dias para alterar a <strong>frequência</strong> sem precisar de autorização. O conteúdo pode ser corrigido a qualquer momento.';
       }
-    } else if(prof && p){
-      texto='Depois de salvar, você terá 15 dias para fazer alterações nesta aula.';
+      if(ic) ic.textContent=icone;
+      msg.innerHTML=texto;
+      box.className='diario-prazo'+(texto?' show '+classe:'');
     }
-    if(ic) ic.textContent=icone;
-    msg.innerHTML=texto;
-    box.className='diario-prazo'+(texto?' show '+classe:'');
+    atualizarBotaoSalvar();
+  }
+
+  // ── Pedidos desta aula (etapa 36) ─────────────────────────────────────
+  var ROT_FREQ={P:'presente',F:'falta',J:'falta justificada'};
+  function rotFreq(f,anot){
+    if(!f) return 'sem registro';
+    var r=ROT_FREQ[f]||f;
+    return anot ? r+' ('+anot+')' : r;
+  }
+  function dataHoraCurta(iso){
+    var d=new Date(iso); if(isNaN(d)) return '';
+    return d.toLocaleDateString('pt-BR',{timeZone:'America/Fortaleza',day:'2-digit',month:'2-digit'})+' às '+
+           d.toLocaleTimeString('pt-BR',{timeZone:'America/Fortaleza',hour:'2-digit',minute:'2-digit'});
+  }
+
+  function carregarPedidosAula(){
+    if(['professor','coordenacao','admin'].indexOf(S.papel)===-1) return;
+    var turmaUuid=S.turmaSel.id, dataISO=S.dataSel;
+    rpc('diario_pedidos',{p_turma_id:turmaUuid, p_data:dataISO}).then(function(r){
+      if(S.dataSel!==dataISO || !S.turmaSel || S.turmaSel.id!==turmaUuid) return;
+      S.pedidos=(!r.error && r.data && r.data.pedidos) ? r.data.pedidos : [];
+      renderPedidoAula();
+    }).catch(function(){});
+  }
+
+  function pedidoPendente(){
+    return S.pedidos.filter(function(x){ return x.status==='pendente'; })[0]||null;
+  }
+
+  function renderPedidoAula(){
+    var box=el('diario-pedido-status'); if(!box) return;
+    var pend=pedidoPendente();
+    // Sem pendente: mostra a última resposta (se houver)
+    var ultimo=pend || S.pedidos.filter(function(x){ return x.status==='autorizado'||x.status==='nao_autorizado'; })[0];
+    if(!ultimo){ box.className='diario-pedido-status'; box.innerHTML=''; atualizarBotaoSalvar(); return; }
+    var prof=S.papel==='professor';
+    var lista='<ul>'+(ultimo.alteracoes||[]).map(function(a){
+      return '<li>'+escTxt(a.aluno||'—')+': '+escTxt(rotFreq(a.de_freq,a.de_anot))+' → <strong>'+escTxt(rotFreq(a.para_freq,a.para_anot))+'</strong></li>';
+    }).join('')+'</ul>';
+    var h='';
+    if(ultimo.status==='pendente'){
+      h='<div class="dps-topo"><span class="material-icons-round">hourglass_top</span>'+
+        (prof ? 'Pedido de alteração da frequência aguardando autorização da coordenação'
+              : 'O professor pediu alteração da frequência desta aula')+'</div>'+
+        '<div>Enviado '+(prof?'':'por '+escTxt(ultimo.professor||'—')+' ')+'em '+escTxt(dataHoraCurta(ultimo.solicitado_em))+'. Motivo: <em>'+escTxt(ultimo.motivo)+'</em></div>'+
+        lista+
+        (prof ? '<div class="dps-acoes"><button type="button" id="dps-cancelar">Cancelar pedido</button> '+
+                '<span style="font-size:12px;">Para mudar o pedido, altere a frequência abaixo e envie de novo: o novo substitui este.</span></div>'
+              : '<div class="dps-acoes" style="font-size:12px;">'+(ultimo.pode_responder
+                  ? 'Autorize ou não pelo cartão <strong>Pedidos de alteração de frequência</strong> no Início.'
+                  : 'Quem autoriza é a coordenação do idioma'+(ultimo.sem_coordenacao?' — este idioma não tem coordenação cadastrada, então só um admin pode autorizar.':'.'))+'</div>');
+    } else if(ultimo.status==='autorizado'){
+      h='<div class="dps-topo"><span class="material-icons-round">check_circle</span>Pedido autorizado por '+escTxt(ultimo.respondido_por||'—')+' em '+escTxt(dataHoraCurta(ultimo.respondido_em))+'</div>'+
+        (ultimo.resposta?'<div>Resposta: <em>'+escTxt(ultimo.resposta)+'</em></div>':'')+lista;
+    } else {
+      h='<div class="dps-topo"><span class="material-icons-round">block</span>Pedido não autorizado por '+escTxt(ultimo.respondido_por||'—')+' em '+escTxt(dataHoraCurta(ultimo.respondido_em))+'</div>'+
+        '<div>Resposta da coordenação: <em>'+escTxt(ultimo.resposta||'')+'</em></div>'+lista;
+    }
+    box.className='diario-pedido-status show '+ultimo.status;
+    box.innerHTML=h;
+    var bc=el('dps-cancelar');
+    if(bc) bc.addEventListener('click',function(){ cancelarPedido(ultimo.id,bc); });
+    // O professor abriu a aula e viu a resposta: sai do Início
+    if(prof && ultimo.status!=='pendente' && !ultimo.ciente_em){
+      ultimo.ciente_em=new Date().toISOString();
+      rpc('diario_pedido_ciente',{p_id:ultimo.id}).catch(function(){});
+    }
+    atualizarBotaoSalvar();
+  }
+
+  function cancelarPedido(id,btn){
+    if(!confirm('Cancelar o pedido de alteração da frequência desta aula?')) return;
+    btn.disabled=true;
+    rpc('diario_pedido_cancelar',{p_id:id}).then(function(r){
+      if(r.error){ btn.disabled=false; mostrarAlerta(r.error.message,'erro'); return; }
+      if(typeof toast==='function') toast('Pedido cancelado.','success');
+      carregarPedidosAula();
+    }).catch(function(){ btn.disabled=false; mostrarAlerta('Erro de comunicação. Tente novamente.','erro'); });
+  }
+
+  // Alunos cuja frequência na tela é diferente da registrada
+  function mudancasFrequencia(){
+    var lista=[];
+    S.matriculas.forEach(function(m){
+      var f=S.frequencias[m.id]||{freq:'P',anotacao:''};
+      var o=S.freqOriginal[m.id];
+      // Fora do prazo, aluno sem registro nesta data só entra no pedido se o
+      // professor marcar a frequência dele (pode ter entrado depois da aula).
+      if(!o && S.modoPedido && !S.tocados[m.id]) return;
+      var freq=f.freq||'P', anot=String(f.anotacao||'').trim();
+      if(!o || o.freq!==freq || String(o.anotacao||'').trim()!==anot){
+        lista.push({matricula_id:m.id, frequencia:freq, anotacao:anot});
+      }
+    });
+    return lista;
+  }
+
+  // Texto do botão, caixa do motivo e destaque das linhas alteradas
+  function atualizarBotaoSalvar(){
+    var btn=el('diario-btn-salvar'), box=el('diario-pedido-box');
+    var txt=btn?btn.querySelector('span.btn-txt:not(.material-icons-round)'):null;
+    var ico=btn?btn.querySelector('.material-icons-round.btn-txt'):null;
+    if(!S.modoPedido){
+      if(box) box.classList.remove('show');
+      if(txt) txt.textContent='Salvar registro';
+      if(ico) ico.textContent='save';
+      document.querySelectorAll('#freq-tbody tr.freq-mudou').forEach(function(tr){ tr.classList.remove('freq-mudou'); });
+      return;
+    }
+    var muds=mudancasFrequencia();
+    var conteudoMudou=(el('diario-conteudo')?el('diario-conteudo').value.trim():'')!==S.conteudoOriginal;
+    var ids={}; muds.forEach(function(x){ ids[x.matricula_id]=true; });
+    document.querySelectorAll('#freq-tbody tr[data-mat]').forEach(function(tr){
+      var id=tr.getAttribute('data-mat');
+      tr.classList.toggle('freq-mudou',!!ids[id]);
+      var semReg=!S.freqOriginal[id] && !S.tocados[id];
+      if(semReg) tr.querySelectorAll('.freq-btn').forEach(function(b){ b.className='freq-btn'; });
+      var nome=tr.querySelector('.aluno-nome');
+      if(nome && semReg && !nome.querySelector('.sem-reg')) nome.insertAdjacentHTML('beforeend',' <span class="sem-reg" style="font-size:11px;font-weight:400;color:#9898B0;">· sem registro nesta data</span>');
+      if(nome && !semReg && nome.querySelector('.sem-reg')) nome.querySelector('.sem-reg').remove();
+    });
+    atualizarContadores();
+    if(box){
+      box.classList.toggle('show',muds.length>0);
+      var semReg=muds.filter(function(x){ return !S.freqOriginal[x.matricula_id]; }).length;
+      var res=el('diario-pedido-resumo');
+      if(res) res.textContent=muds.length+(muds.length===1?' aluno com frequência alterada (linha destacada).':' alunos com frequência alterada (linhas destacadas).')+
+        (semReg?' Inclui '+semReg+(semReg===1?' aluno que ainda não tinha':' alunos que ainda não tinham')+' frequência nesta data.':'')+
+        (pedidoPendente()?' Este pedido vai substituir o que está aguardando.':'');
+    }
+    var rot = muds.length && conteudoMudou ? 'Salvar conteúdo e enviar pedido'
+            : muds.length ? 'Enviar pedido'
+            : conteudoMudou ? 'Salvar conteúdo' : 'Salvar';
+    if(txt) txt.textContent=rot;
+    if(ico) ico.textContent=muds.length?'send':'save';
   }
 
   function renderizarTabela() {
@@ -890,6 +1061,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
       var nFaltas=S.contFaltas[matId]||0;
       var badgeClass=nFaltas===0?'zero':(nFaltas<=2?'baixo':'alto');
       var tr=document.createElement('tr');
+      tr.setAttribute('data-mat',matId);
       tr.innerHTML='<td><div class="aluno-nome">'+escTxt(nome)+'</div>'+
         '<div id="just-wrap-'+escTxt(matId)+'" class="freq-justificativa'+(escTxt(freqAtual==='J'?' show':''))+'">'+
           '<input type="text" id="just-'+escTxt(matId)+'" placeholder="Motivo da justificativa…" value="'+escTxt(anotacao)+'">'+
@@ -905,14 +1077,16 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
         btn.addEventListener('click',function(){ marcarFrequencia(btn.dataset.mat,btn.dataset.freq,tr); });
       });
       var ji=document.getElementById('just-'+matId);
-      if(ji) ji.addEventListener('input',function(){ S.frequencias[matId].anotacao=this.value; });
+      if(ji) ji.addEventListener('input',function(){ S.frequencias[matId].anotacao=this.value; S.tocados[matId]=true; atualizarBotaoSalvar(); });
     });
     el('freq-tabela').style.display='table';
     atualizarContadores();
+    atualizarBotaoSalvar();
   }
 
   function marcarFrequencia(matId,freq,tr){
     if(S.somenteLeitura) return;
+    S.tocados[matId]=true;
     S.frequencias[matId]=S.frequencias[matId]||{anotacao:''};
     S.frequencias[matId].freq=freq;
     tr.querySelectorAll('.freq-btn').forEach(function(b){
@@ -922,11 +1096,13 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     var jw=document.getElementById('just-wrap-'+matId);
     if(jw) jw.classList.toggle('show',freq==='J');
     atualizarContadores();
+    atualizarBotaoSalvar();
   }
 
   function atualizarContadores(){
     var p=0,f=0,j=0;
     Object.keys(S.frequencias).forEach(function(k){
+      if(S.modoPedido && !S.freqOriginal[k] && !S.tocados[k]) return;
       var fr=S.frequencias[k].freq;
       if(fr==='P')p++; else if(fr==='F')f++; else if(fr==='J')j++;
     });
@@ -1009,7 +1185,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
 
   function voltarParaSelecaoData(){
     fecharAulaNaoRealizada();
-    S.prazo=null; aplicarPrazo();
+    S.prazo=null; S.pedidos=[]; aplicarPrazo(); renderPedidoAula();
     el('diario-step-aula').classList.remove('visivel');
     el('diario-step-data').style.display='block';
     S.dataSel=null; S.jaRegistrado=false;
@@ -1021,9 +1197,54 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
   // SALVAR — payload no formato snake_case que _frequenciasSalvar /
   // _conteudoSalvar (api.js) realmente esperam.
   // =========================================================
+  // Professor fora do prazo (etapa 36): o conteúdo é salvo na hora e a
+  // frequência vai como pedido para a coordenação autorizar.
+  function salvarComPedido(){
+    var turmaUuid=S.turmaSel.id, dataISO=S.dataSel, semestreId=S.turmaSel.semestre_id;
+    var muds=mudancasFrequencia();
+    var conteudoNovo=el('diario-conteudo')?el('diario-conteudo').value.trim():'';
+    var conteudoMudou=conteudoNovo!==S.conteudoOriginal;
+    var motivo=(el('diario-pedido-motivo')?el('diario-pedido-motivo').value:'').trim();
+
+    if(!muds.length && !conteudoMudou){ mostrarAlerta('Nenhuma alteração detectada.','erro'); return; }
+    if(muds.length && motivo.length<5){
+      mostrarAlerta('Escreva o motivo do pedido de alteração da frequência (ou desfaça as mudanças na frequência para salvar só o conteúdo).','erro');
+      if(el('diario-pedido-motivo')) el('diario-pedido-motivo').focus();
+      return;
+    }
+    if(conteudoMudou && !conteudoNovo){ mostrarAlerta('O conteúdo não pode ficar vazio.','erro'); return; }
+    if(muds.length && pedidoPendente() &&
+       !confirm('Já existe um pedido aguardando autorização para esta aula.\n\nO novo pedido vai SUBSTITUIR o anterior. Continuar?')) return;
+
+    var btn=el('diario-btn-salvar'); btn.disabled=true; btn.classList.add('loading');
+    var tarefas=[];
+    if(conteudoMudou){
+      tarefas.push(postApi('conteudo.salvar',{turma_id:turmaUuid,semestre_id:semestreId,data_aula:dataISO,conteudo_ministrado:conteudoNovo})
+        .then(function(r){ return r.sucesso ? {ok:'Conteúdo salvo.'} : {erro:'conteúdo: '+r.mensagem}; }));
+    }
+    if(muds.length){
+      tarefas.push(rpc('diario_pedido_criar',{p_turma_id:turmaUuid, p_data:dataISO, p_motivo:motivo, p_registros:muds})
+        .then(function(r){ return r.error ? {erro:'pedido: '+r.error.message} : {ok:'Pedido enviado à coordenação.'}; }));
+    }
+    Promise.all(tarefas).then(function(res){
+      btn.disabled=false; btn.classList.remove('loading');
+      var erros=res.filter(function(x){ return x.erro; }).map(function(x){ return x.erro; });
+      var oks=res.filter(function(x){ return x.ok; }).map(function(x){ return x.ok; });
+      if(erros.length){ mostrarAlerta((oks.length?oks.join(' ')+' Mas houve erro no ':'Erro no ')+erros.join('; '),'erro'); }
+      else {
+        mostrarAlerta(oks.join(' ')+(muds.length?' A frequência muda quando a coordenação autorizar.':''),'sucesso');
+        if(typeof toast==='function') toast(oks.join(' '),'success');
+      }
+      if(oks.length) carregarDadosAula();
+    }).catch(function(){
+      btn.disabled=false; btn.classList.remove('loading');
+      mostrarAlerta('Erro de comunicação. Tente novamente.','erro');
+    });
+  }
+
   function salvarRegistro(){
-    if(S.somenteLeitura){ mostrarAlerta('O prazo para alterar esta aula terminou. Para corrigir, fale com a coordenação.','erro'); return; }
     if(S.matriculas.length===0){mostrarAlerta('Não há alunos para registrar.','erro');return;}
+    if(S.modoPedido){ salvarComPedido(); return; }
     var conteudoNovo=el('diario-conteudo')?el('diario-conteudo').value.trim():'';
 
     var turmaUuid=S.turmaSel.id, dataISO=S.dataSel, semestreId=S.turmaSel.semestre_id;
@@ -1114,7 +1335,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
       if(e.key==='Enter'){ e.preventDefault(); aplicarAulaNaoRealizada(); }
       if(e.key==='Escape'){ fecharAulaNaoRealizada(); }
     });
-    el('diario-conteudo')&&el('diario-conteudo').addEventListener('input',atualizarContador);
+    el('diario-conteudo')&&el('diario-conteudo').addEventListener('input',function(){ atualizarContador(); atualizarBotaoSalvar(); });
 
     // Quando o select muda, sincroniza o campo manual (se visível)
     el('diario-select-data')&&el('diario-select-data').addEventListener('change',function(){
