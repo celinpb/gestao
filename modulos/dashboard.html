@@ -2,6 +2,8 @@
   F_Dashboard.html / dashboard.html
   Tela inicial com atalhos rápidos e painel de ocorrências pendentes.
   Etapa 35 (28/11/2026): cartão "Pendências do diário" (professor, coordenação, admin).
+  Etapa 36 (04/12/2026): cartão "Pedidos de alteração de frequência" (o professor
+  acompanha os seus; coordenação e admin autorizam ou não).
 -->
 <style>
   .dash-boas-vindas{margin-bottom:28px;}
@@ -138,6 +140,42 @@
   .dash-pend-emdia{font-size:13px;color:var(--c-text-2,#5C5C7A);display:flex;align-items:center;gap:8px;}
   .dash-pend-emdia .material-icons-round{font-size:18px;color:#2A9D8F;}
 
+  /* ── Pedidos de alteração de frequência (etapa 36) ── */
+  .dash-ped{background:#fff;border:1px solid var(--c-border,#E8E7E2);border-left:4px solid #D4A843;border-radius:12px;padding:18px 20px;margin-bottom:28px;}
+  .dash-ped-topo{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px;}
+  .dash-ped-titulo{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;color:var(--c-text-1,#1A1A2E);}
+  .dash-ped-titulo .material-icons-round{font-size:20px;color:#B8860B;}
+  .dash-ped-sub{font-size:12.5px;color:var(--c-text-2,#5C5C7A);margin-bottom:8px;line-height:1.45;}
+  .dash-ped-item{border-top:1px solid var(--c-border,#E8E7E2);padding:11px 0;font-size:13px;}
+  .dash-ped-cab{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;}
+  .dash-ped-cab strong{color:var(--c-text-1,#1A1A2E);}
+  .dash-ped-cab small{color:var(--c-text-3,#9898B0);font-size:11.5px;}
+  .dash-ped-selo{display:inline-flex;align-items:center;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:600;white-space:nowrap;}
+  .dash-ped-selo.pendente{background:rgba(233,196,106,0.28);color:#5C4200;}
+  .dash-ped-selo.autorizado{background:rgba(42,157,143,0.14);color:#1A6E65;}
+  .dash-ped-selo.nao_autorizado{background:rgba(230,57,70,0.12);color:#8A1C25;}
+  .dash-ped-selo.admin{background:#2E2A4A;color:#fff;}
+  .dash-ped-motivo{margin:5px 0;color:var(--c-text-2,#5C5C7A);}
+  .dash-ped-motivo em{color:var(--c-text-1,#1A1A2E);}
+  .dash-ped-alts{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:3px;}
+  .dash-ped-alts li{font-size:12.5px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
+  .dash-ped-f{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:5px;font-size:11px;font-weight:700;font-family:var(--font-mono,monospace);background:#F5F4F0;color:#5C5C7A;}
+  .dash-ped-f.P{background:#2A9D8F;color:#fff;}
+  .dash-ped-f.F{background:#E63946;color:#fff;}
+  .dash-ped-f.J{background:#E9C46A;color:#5C4200;}
+  .dash-ped-alts li.favorece{font-weight:500;}
+  .dash-ped-anot{color:var(--c-text-3,#9898B0);font-size:11.5px;}
+  .dash-ped-acoes{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:flex-start;}
+  .dash-ped-btn{height:28px;padding:0 10px;border-radius:6px;font-size:12px;font-weight:500;cursor:pointer;font-family:var(--font-sans,sans-serif);border:1.5px solid var(--c-border,#E8E7E2);background:#fff;color:var(--c-text-2,#5C5C7A);display:inline-flex;align-items:center;gap:4px;}
+  .dash-ped-btn .material-icons-round{font-size:14px;}
+  .dash-ped-btn.ok{border-color:#2A9D8F;background:rgba(42,157,143,0.08);color:#1A6E65;}
+  .dash-ped-btn.nao{border-color:rgba(230,57,70,0.35);color:#A32D2D;}
+  .dash-ped-btn:disabled{opacity:0.5;cursor:wait;}
+  .dash-ped-resp{display:none;width:100%;margin-top:6px;}
+  .dash-ped-resp.show{display:block;}
+  .dash-ped-resp textarea{width:100%;min-height:48px;border:1.5px solid var(--c-border,#E8E7E2);border-radius:7px;padding:7px 9px;font-family:var(--font-sans,sans-serif);font-size:12.5px;box-sizing:border-box;resize:vertical;}
+  .dash-ped-resp div{display:flex;gap:6px;justify-content:flex-end;margin-top:6px;}
+
   /* ── Ocorrências pendentes ── */
   .dash-oco-wrap{display:flex;gap:20px;align-items:flex-start;margin-bottom:32px;}
   .dash-oco-lista-wrap{flex:1;min-width:0;}
@@ -254,6 +292,9 @@
 
 <!-- Idiomas lecionados aguardando validação (só admin e coordenação, quando houver) -->
 <div class="dash-idi" id="dash-idi" style="display:none;"></div>
+
+<!-- Pedidos de alteração de frequência (etapa 36): professor, coordenação e admin -->
+<div class="dash-ped" id="dash-ped" style="display:none;"></div>
 
 <!-- Pendências do diário (etapa 35): professor, coordenação e admin -->
 <div class="dash-pend" id="dash-pend" style="display:none;"></div>
@@ -1085,23 +1126,15 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     if (typeof navegarPara === 'function') navegarPara('diario', 'Diário de aula');
   }
 
-  // Etiqueta de uma aula. Na visão do professor, aula que passou do prazo de
-  // 15 dias fica cinza, sem clique, com "peça à coordenação". Para coordenação
-  // e admin continua clicável (eles não têm prazo).
-  function pendChip(t, x, visaoProfessor) {
+  // Etiqueta de uma aula. Desde a etapa 36 toda pendência é clicável: o
+  // conteúdo não tem prazo, e o prazo da frequência só começa a contar no
+  // primeiro registro de frequência (uma aula sem frequência ainda não tem).
+  function pendChip(t, x) {
     var ambos = x.falta_freq && x.falta_cont;
     var falta = ambos ? 'frequência e conteúdo' : (x.falta_freq ? 'frequência' : 'conteúdo');
     var icone = ambos ? 'event_busy' : (x.falta_freq ? 'groups' : 'edit_note');
-    if (x.encerrado && visaoProfessor) {
-      return '<span class="dash-pend-chip c" title="O prazo de 15 dias para alterar esta aula terminou. A coordenação pode fazer o registro para você.">' +
-        '<span class="material-icons-round">support_agent</span>' + escTxt(pendDM(x.data)) + ' · ' + escTxt(falta) + ' · peça à coordenação</span>';
-    }
-    var titulo = x.encerrado
-      ? 'O prazo do professor para esta aula terminou; coordenação e admin podem registrar.'
-      : 'Abrir no Diário de aula';
-    return '<button type="button" class="dash-pend-chip ' + (ambos ? 'r' : 'a') + '" data-turma="' + escTxt(t.id) + '" data-data="' + escTxt(String(x.data).substring(0, 10)) + '" title="' + escTxt(titulo) + '">' +
-      '<span class="material-icons-round">' + icone + '</span>' + escTxt(pendDM(x.data)) + ' · ' + escTxt(falta) +
-      (x.encerrado ? ' · fora do prazo do professor' : '') + '</button>';
+    return '<button type="button" class="dash-pend-chip ' + (ambos ? 'r' : 'a') + '" data-turma="' + escTxt(t.id) + '" data-data="' + escTxt(String(x.data).substring(0, 10)) + '" title="Abrir no Diário de aula">' +
+      '<span class="material-icons-round">' + icone + '</span>' + escTxt(pendDM(x.data)) + ' · ' + escTxt(falta) + '</button>';
   }
 
   function pendLinhaEmDia(texto) {
@@ -1124,7 +1157,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
       var detalhe = [String(t.dia_semana || '').replace(/,\s*/g, ', '), t.horario].filter(Boolean).join(' · ');
       h += '<div class="dash-pend-turma"><div class="dash-pend-th"><strong>' + escTxt(t.codigo) + (t.estagio ? ' · ' + escTxt(t.estagio) : '') + '</strong>' +
         '<span>' + escTxt(detalhe) + '</span></div><div class="dash-pend-chips">' +
-        mostrar.map(function(x) { return pendChip(t, x, visaoProfessor); }).join('') +
+        mostrar.map(function(x) { return pendChip(t, x); }).join('') +
         (lista.length > PEND_MAX_CHIPS && !aberta
           ? '<button type="button" class="dash-pend-mais" data-mais="' + escTxt(t.id) + '">+ ' + (lista.length - PEND_MAX_CHIPS) + ' mais antiga(s)</button>' : '') +
         '</div></div>';
@@ -1133,7 +1166,6 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
       '<span><span class="material-icons-round">event_busy</span>nada registrado</span>' +
       '<span><span class="material-icons-round">groups</span>falta a frequência</span>' +
       '<span><span class="material-icons-round">edit_note</span>falta o conteúdo</span>' +
-      (visaoProfessor ? '<span><span class="material-icons-round">support_agent</span>passou o prazo de 15 dias: a coordenação registra para você</span>' : '') +
       '<span>Clique numa data para abrir o Diário.</span></div>';
     return h;
   }
@@ -1227,6 +1259,151 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     });
   }
 
+  // ── Pedidos de alteração de frequência (etapa 36) ──────────────────────────
+  // Professor: os próprios pedidos aguardando e as respostas que ainda não viu.
+  // Coordenação: pedidos das turmas dos idiomas que coordena (autoriza ou não)
+  // e dos idiomas sem coordenação (só vê, para avisar os admins).
+  // Admin: todos os pedidos pendentes. Regras e permissões no banco.
+  var ped = { lista: [] };
+  var PED_ROT = { P: 'presente', F: 'falta', J: 'falta justificada' };
+
+  function pedDataHora(iso) {
+    var d = new Date(iso); if (isNaN(d)) return '';
+    return d.toLocaleDateString('pt-BR', { timeZone: 'America/Fortaleza', day: '2-digit', month: '2-digit' }) + ' ' +
+           d.toLocaleTimeString('pt-BR', { timeZone: 'America/Fortaleza', hour: '2-digit', minute: '2-digit' });
+  }
+  function pedFreq(f) {
+    return f ? '<span class="dash-ped-f ' + escTxt(f) + '" title="' + escTxt(PED_ROT[f] || f) + '">' + escTxt(f) + '</span>'
+             : '<span class="dash-ped-f" title="sem registro">–</span>';
+  }
+  function pedAlteracoes(p) {
+    return '<ul class="dash-ped-alts">' + (p.alteracoes || []).map(function(a) {
+      var favorece = a.de_freq === 'F' && a.para_freq !== 'F';
+      var anot = a.para_anot && a.para_anot !== (a.de_anot || '') ? ' <span class="dash-ped-anot">“' + escTxt(a.para_anot) + '”</span>' : '';
+      return '<li' + (favorece ? ' class="favorece" title="Tira uma falta do aluno"' : '') + '>' + escTxt(a.aluno || '—') + ': ' +
+        pedFreq(a.de_freq) + ' → ' + pedFreq(a.para_freq) + anot + '</li>';
+    }).join('') + '</ul>';
+  }
+
+  function carregarPedidos() {
+    if (['professor', 'coordenacao', 'admin'].indexOf(state.papel) === -1) return;
+    rpcDiario('diario_pedidos', {}).then(function(r) {
+      if (r.error) { console.warn('Pedidos de alteração:', r.error.message); return; }
+      ped.lista = (r.data && r.data.pedidos) || [];
+      renderPedidos();
+    }).catch(function() {});
+  }
+
+  function renderPedidos() {
+    var box = el('dash-ped'); if (!box) return;
+    var lista = ped.lista;
+    if (!lista.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+    var prof = state.papel === 'professor';
+    var nPend = lista.filter(function(p) { return p.status === 'pendente'; }).length;
+    var nNao = lista.filter(function(p) { return p.status === 'nao_autorizado'; }).length;
+    var nAut = lista.filter(function(p) { return p.status === 'autorizado'; }).length;
+    var nResp = lista.filter(function(p) { return p.pode_responder; }).length;
+
+    var resumo = prof
+      ? [nPend ? nPend + ' aguardando' : '', nNao ? nNao + ' não autorizado' + (nNao > 1 ? 's' : '') : '',
+         nAut ? nAut + ' autorizado' + (nAut > 1 ? 's' : '') : ''].filter(Boolean).join(' · ')
+      : nPend + (nPend === 1 ? ' pedido aguardando' : ' pedidos aguardando') +
+        (nResp !== nPend ? ' · ' + nResp + ' que você pode responder' : '');
+    var sub = prof
+      ? 'Depois de 15 dias, mudanças na frequência precisam da autorização da coordenação. Clique na aula para abrir o Diário.'
+      : 'Mudanças na frequência pedidas por professores depois do prazo de 15 dias. Ao autorizar, a frequência é alterada na hora.';
+
+    box.innerHTML =
+      '<div class="dash-ped-topo"><span class="dash-ped-titulo"><span class="material-icons-round">how_to_reg</span>Pedidos de alteração de frequência' +
+        (nPend ? ' <span class="dash-oco-badge">' + nPend + '</span>' : '') + '</span>' +
+        '<span class="dash-pend-sub">' + escTxt(resumo) + '</span></div>' +
+      '<div class="dash-ped-sub">' + escTxt(sub) + '</div>' +
+      lista.map(function(p, i) {
+        var aula = escTxt(p.turma) + (p.estagio ? ' · ' + escTxt(p.estagio) : '') + ' — aula de ' + escTxt(pendDM(p.data_aula));
+        var selo, extra = '', acoes = '';
+        if (p.status === 'pendente') {
+          selo = '<span class="dash-ped-selo pendente">Aguardando</span>' +
+            (!prof && p.sem_coordenacao ? ' <span class="dash-ped-selo admin" title="Este idioma não tem coordenação cadastrada">Só admin autoriza</span>' : '');
+          if (p.pode_responder) {
+            acoes = '<button type="button" class="dash-ped-btn ok" data-i="' + i + '" data-a="sim"><span class="material-icons-round">check</span>Autorizar</button>' +
+              '<button type="button" class="dash-ped-btn nao" data-i="' + i + '" data-a="nao"><span class="material-icons-round">close</span>Não autorizar</button>';
+          } else if (!prof) {
+            extra = '<div class="dash-ped-motivo" style="font-size:12px;">' + (p.sem_coordenacao
+              ? 'O idioma ' + escTxt(p.idioma || '') + ' não tem coordenação cadastrada: só um admin pode autorizar. Avise os admins.'
+              : 'Quem autoriza é a coordenação de ' + escTxt(p.idioma || 'outro idioma') + '.') + '</div>';
+          }
+        } else if (p.status === 'autorizado') {
+          selo = '<span class="dash-ped-selo autorizado">Autorizado</span>';
+          extra = '<div class="dash-ped-motivo">Por ' + escTxt(p.respondido_por || '—') + ' em ' + escTxt(pedDataHora(p.respondido_em)) +
+            (p.resposta ? '. Resposta: <em>' + escTxt(p.resposta) + '</em>' : '') + '</div>';
+        } else {
+          selo = '<span class="dash-ped-selo nao_autorizado">Não autorizado</span>';
+          extra = '<div class="dash-ped-motivo">Por ' + escTxt(p.respondido_por || '—') + ' em ' + escTxt(pedDataHora(p.respondido_em)) +
+            '. Resposta: <em>' + escTxt(p.resposta || '') + '</em></div>';
+        }
+        if (prof && p.status !== 'pendente') {
+          acoes = '<button type="button" class="dash-ped-btn" data-i="' + i + '" data-a="ciente"><span class="material-icons-round">done_all</span>Ciente</button>';
+        }
+        acoes += '<button type="button" class="dash-ped-btn" data-i="' + i + '" data-a="abrir"><span class="material-icons-round">menu_book</span>Abrir no Diário</button>';
+        return '<div class="dash-ped-item">' +
+          '<div class="dash-ped-cab">' + selo + '<strong>' + aula + '</strong>' +
+            (prof ? '' : '<span>' + escTxt(p.professor || '—') + '</span>') +
+            '<small>pedido em ' + escTxt(pedDataHora(p.solicitado_em)) + '</small></div>' +
+          '<div class="dash-ped-motivo">Motivo: <em>' + escTxt(p.motivo) + '</em></div>' +
+          pedAlteracoes(p) + extra +
+          '<div class="dash-ped-acoes">' + acoes +
+            (p.pode_responder ? '<div class="dash-ped-resp" id="dash-ped-resp-' + i + '">' +
+              '<textarea maxlength="500" placeholder="Resposta ao professor (obrigatória): por que não foi autorizado?"></textarea>' +
+              '<div><button type="button" class="dash-ped-btn" data-i="' + i + '" data-a="nao-cancelar">Voltar</button>' +
+              '<button type="button" class="dash-ped-btn nao" data-i="' + i + '" data-a="nao-ok">Confirmar: não autorizar</button></div></div>' : '') +
+          '</div></div>';
+      }).join('');
+    box.style.display = '';
+  }
+
+  function responderPedido(p, autorizar, resposta, btn) {
+    btn.disabled = true;
+    rpcDiario('diario_pedido_responder', { p_id: p.id, p_autorizar: autorizar, p_resposta: resposta || null }).then(function(r) {
+      if (r.error) {
+        btn.disabled = false;
+        if (typeof toast === 'function') toast(r.error.message, 'error', 8000);
+        return;
+      }
+      if (typeof toast === 'function') toast(autorizar ? 'Pedido autorizado: a frequência foi alterada.' : 'Pedido não autorizado. O professor verá a sua resposta.', 'success');
+      carregarPedidos();
+    }).catch(function() { btn.disabled = false; if (typeof toast === 'function') toast('Erro de comunicação.', 'error'); });
+  }
+
+  function ligarEventosPedidos() {
+    var box = el('dash-ped'); if (!box) return;
+    box.addEventListener('click', function(e) {
+      var b = e.target.closest('button[data-a]'); if (!b) return;
+      var i = Number(b.getAttribute('data-i')), p = ped.lista[i], a = b.getAttribute('data-a');
+      if (!p) return;
+      var resp = el('dash-ped-resp-' + i);
+      if (a === 'abrir') { abrirAulaNoDiario(p.turma_id, p.data_aula); return; }
+      if (a === 'ciente') {
+        b.disabled = true;
+        rpcDiario('diario_pedido_ciente', { p_id: p.id }).then(function() { carregarPedidos(); }).catch(function() { b.disabled = false; });
+        return;
+      }
+      if (a === 'sim') {
+        var n = (p.alteracoes || []).length;
+        if (!confirm('Autorizar o pedido de ' + (p.professor || 'professor') + '?\n\n' + p.turma + ' — aula de ' + pendDM(p.data_aula) + ': ' +
+                     n + (n === 1 ? ' aluno terá' : ' alunos terão') + ' a frequência alterada agora.')) return;
+        responderPedido(p, true, null, b);
+        return;
+      }
+      if (a === 'nao') { if (resp) { resp.classList.add('show'); resp.querySelector('textarea').focus(); } return; }
+      if (a === 'nao-cancelar') { if (resp) resp.classList.remove('show'); return; }
+      if (a === 'nao-ok') {
+        var txt = resp ? resp.querySelector('textarea').value.trim() : '';
+        if (txt.length < 3) { if (typeof toast === 'function') toast('Escreva a resposta ao professor.', 'error'); return; }
+        responderPedido(p, false, txt, b);
+      }
+    });
+  }
+
   // ── Init ──────────────────────────────────────────────────────────────────────
   function init() {
     // App.usuario/App.semestre vêm de index.html (onLoginSucesso/carregarShell)
@@ -1261,6 +1438,8 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     renderCiclo();
     carregarDisp();
     carregarIdiomasPendentes();
+    ligarEventosPedidos();
+    carregarPedidos();
     ligarEventosPendencias();
     carregarPendencias();
     renderAtalhos(state.papel);
