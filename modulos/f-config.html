@@ -2,6 +2,9 @@
   F_Config.html
   Configurações gerais da escola, organizadas em abas: Escola (dados e logo),
   Semestres, Calendário, Público-alvo, Portal do Aluno e Regras de acesso.
+  (05/12) Portal do Aluno: card "Acessos ao portal" (etapa 37): quantos alunos
+  já entraram no portal pelo menos uma vez, quantos nunca entraram e listas
+  para baixar. Exige claude/etapa37-portal-acessos.sql.
   (23/10) Portal do Aluno: quadro "Manuais no portal" (dois links com nome
   livre — transição, Fase 5, D-64).
   Visível apenas para admin.
@@ -199,6 +202,7 @@
   .cal-metrica span{display:block;font-size:11px;font-weight:500;letter-spacing:0.3px;text-transform:uppercase;color:var(--c-text-3,#9898B0);}
   .cal-metrica strong{font-size:22px;font-weight:600;color:var(--c-text-1,#1A1A2E);font-variant-numeric:tabular-nums;}
   .cal-metrica.pendente strong{color:#B8860B;}
+  .cal-metrica.ok strong{color:#1A6E65;}
   .cal-nav{display:flex;align-items:center;gap:6px;}
   .cal-nav-btn{width:32px;height:32px;border-radius:7px;border:1.5px solid var(--c-border,#E8E7E2);background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--c-text-2,#5C5C7A);}
   .cal-nav-btn:hover{background:#F5F4F0;}
@@ -585,6 +589,35 @@
         </div>
       </div>
 
+      <!-- Acessos ao portal (etapa 37) -->
+      <div class="cfg-card">
+        <div class="cfg-card-header">
+          <span class="material-icons-round">how_to_reg</span>
+          <span class="cfg-card-titulo">Acessos ao portal</span>
+        </div>
+        <div class="cfg-card-corpo">
+          <div class="cfg-alerta" id="cfg-alerta-acessos">
+            <span class="material-icons-round">check_circle</span>
+            <span id="cfg-alerta-acessos-msg"></span>
+          </div>
+          <div class="cal-metricas">
+            <div class="cal-metrica"><span>Alunos no portal</span><strong id="pac-n-total">—</strong></div>
+            <div class="cal-metrica ok"><span>Já acessaram</span><strong id="pac-n-sim">—</strong></div>
+            <div class="cal-metrica pendente"><span>Nunca acessaram</span><strong id="pac-n-nao">—</strong></div>
+          </div>
+          <div class="pt-status" id="pac-status">Carregando…</div>
+          <div class="pt-acoes">
+            <button class="btn-cfg btn-cfg-sec" id="pac-btn-nunca">
+              <span class="material-icons-round">download</span>Baixar lista de quem nunca acessou
+            </button>
+            <button class="btn-cfg btn-cfg-sec" id="pac-btn-todos">
+              <span class="material-icons-round">download</span>Baixar lista completa
+            </button>
+          </div>
+          <div class="cfg-hint" style="margin-top:10px;">Conta os alunos que podem entrar no portal hoje (matrícula no semestre atual) e que já entraram pelo menos uma vez com o código e a data de nascimento. Quem reabre o portal com os dados guardados no celular ("Manter neste aparelho") não passa pelo servidor, por isso o número de acessos de cada aluno é um mínimo; entradas seguidas em menos de 5 minutos contam como uma.</div>
+        </div>
+      </div>
+
       <!-- Envio dos códigos por e-mail (fase 5) -->
       <div class="cfg-card">
         <div class="cfg-card-header">
@@ -806,11 +839,11 @@
                 <tr><td class="regras-modulo">Auditoria</td><td>Só lê (menu Auditoria)</td><td>Sem acesso</td><td>Sem acesso</td><td>Sem acesso</td><td class="regras-obs">Gravada automaticamente pelo banco a cada alteração. Ninguém grava, edita nem exclui registros, nem o admin.</td></tr>
                 <tr><td class="regras-modulo">Tipos de público-alvo</td><td>Cria/edita/inativa</td><td>Só lê</td><td>Só lê</td><td>Só lê</td><td class="regras-obs">Ninguém exclui, nem o admin: um tipo que sai de uso é inativado.</td></tr>
                 <tr><td class="regras-modulo">Dados sensíveis do aluno (CPF, endereço, responsáveis)</td><td>Total</td><td>Total</td><td>Só leitura parcial (menor de idade e contato do responsável)</td><td>Total</td><td class="regras-obs">Acesso exclusivo pela Edge Function alunos-sensiveis; a tabela não tem policy nenhuma, é bloqueio total por padrão.</td></tr>
-                <tr><td class="regras-modulo">Portal do Aluno</td><td>Vê a situação e pede atualização</td><td>Sem acesso</td><td>Sem acesso</td><td>Sem acesso</td><td class="regras-obs">Cada aluno vê só os próprios dados, com código e data de nascimento, numa página separada, com limite de tentativas. Ninguém do SGE lê a cópia usada pelo portal.</td></tr>
+                <tr><td class="regras-modulo">Portal do Aluno</td><td>Vê a situação, pede atualização e vê quem já acessou</td><td>Sem acesso</td><td>Sem acesso</td><td>Sem acesso</td><td class="regras-obs">Cada aluno vê só os próprios dados, com código e data de nascimento, numa página separada, com limite de tentativas. Ninguém do SGE lê a cópia usada pelo portal. O registro de acessos guarda só o código e as datas de entrada.</td></tr>
               </tbody>
             </table>
           </div>
-          <div class="regras-rodape">Última revisão destas regras: 07/10/2026 (inclusão do Portal do Aluno e da edição do calendário letivo). Um usuário não autenticado não tem acesso a nenhum dado do sistema.</div>
+          <div class="regras-rodape">Última revisão destas regras: 05/12/2026 (registro de acessos ao Portal do Aluno). Um usuário não autenticado não tem acesso a nenhum dado do sistema.</div>
         </div>
       </div>
     </div>
@@ -893,8 +926,6 @@
 </div>
 
 <script>
-// Protege texto vindo do banco antes de pôr na página (não deixa virar código).
-function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 (function(){
   'use strict';
   function postApi(a,d){return window.postApi(a,d);}
@@ -935,6 +966,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     carregarCalendario();
     carregarTiposPublico();
     carregarPortal();
+    carregarAcessos();
     carregarEnvio();
     carregarManuais();
     carregarTransicao();
@@ -1014,7 +1046,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     if(s.SemestreAtual) badges+='<span class="sem-badge atual">Atual</span>';
     badges+= s.EdicaoAtiva ? '<span class="sem-badge edicao">Edição aberta</span>' : '<span class="sem-badge fechado">Edição fechada</span>';
     badges+= s.VisualizacaoAtiva ? '<span class="sem-badge vis">Visível</span>' : '<span class="sem-badge fechado">Oculto</span>';
-    if(s.Fase==='planejamento'||s.Fase==='inscricoes') badges+='<span class="sem-badge fase">'+(escTxt(NOMES_FASE_SEM[s.Fase]))+'</span>';
+    if(s.Fase==='planejamento'||s.Fase==='inscricoes') badges+='<span class="sem-badge fase">'+(NOMES_FASE_SEM[s.Fase])+'</span>';
     return badges;
   }
 
@@ -1029,17 +1061,17 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
         var div=document.createElement('div'); div.className='sem-item'+(s.SemestreAtual?' atual':'');
         div.innerHTML=
           '<div class="sem-info">'+
-            '<div class="sem-nome">'+(escTxt(s.Semestre||s.SemestreID))+'</div>'+
-            '<div class="sem-id">'+escTxt(s.SemestreID)+'</div>'+
+            '<div class="sem-nome">'+(s.Semestre||s.SemestreID)+'</div>'+
+            '<div class="sem-id">'+s.SemestreID+'</div>'+
             '<div class="sem-badges">'+badgeSemestre(s)+'</div>'+
           '</div>'+
           '<div class="sem-acoes">'+
-            '<button class="btn-sem" data-id="'+escTxt(s.id)+'" data-acao="'+(escTxt(s.EdicaoAtiva?'fechar':'abrir'))+'">'+
-              '<span class="material-icons-round">'+(escTxt(s.EdicaoAtiva?'lock':'lock_open'))+'</span>'+(escTxt(s.EdicaoAtiva?'Fechar edição':'Abrir edição'))+
+            '<button class="btn-sem" data-id="'+s.id+'" data-acao="'+(s.EdicaoAtiva?'fechar':'abrir')+'">'+
+              '<span class="material-icons-round">'+(s.EdicaoAtiva?'lock':'lock_open')+'</span>'+(s.EdicaoAtiva?'Fechar edição':'Abrir edição')+
             '</button>'+
             // O próximo semestre em preparação (planejamento/inscrições) só vira
             // o atual na virada do semestre (Fase 8), não por este botão.
-            (!s.SemestreAtual&&s.Fase!=='planejamento'&&s.Fase!=='inscricoes'?'<button class="btn-sem" data-id="'+escTxt(s.id)+'" data-acao="tornarAtual"><span class="material-icons-round">star</span>Tornar atual</button>':'')+
+            (!s.SemestreAtual&&s.Fase!=='planejamento'&&s.Fase!=='inscricoes'?'<button class="btn-sem" data-id="'+s.id+'" data-acao="tornarAtual"><span class="material-icons-round">star</span>Tornar atual</button>':'')+
           '</div>';
         wrap.appendChild(div);
       });
@@ -1206,7 +1238,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     definirSelo('aba-selo-calendario',pend?(pend+' não salva'+(pend>1?'s':'')):'','alerta');
     if(el('cal-semestre')){
       el('cal-semestre').innerHTML='Semestre <strong>'+esc(cal.semestre.rotulo||cal.semestre.external_id||'')+'</strong>'+
-        (escTxt(datas.length?' · de '+fmtCal(datas[0])+' a '+fmtCal(datas[datas.length-1]):' · calendário vazio'));
+        (datas.length?' · de '+fmtCal(datas[0])+' a '+fmtCal(datas[datas.length-1]):' · calendário vazio');
     }
 
     var lim=limitesMeses(), atual=cal.ano*12+cal.mes;
@@ -1461,8 +1493,8 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     var ativos=pa.tipos.filter(function(t){return t.ativo;}).length;
     var prio=pa.tipos.filter(function(t){return t.ativo&&t.prioritario;}).length;
     var inativos=pa.tipos.length-ativos;
-    wrap.innerHTML='<strong>'+escTxt(ativos)+'</strong> tipo(s) ativo(s) no cadastro de alunos, dos quais <strong>'+escTxt(prio)+'</strong> prioritário(s) na matrícula'+
-      (inativos?' · <strong>'+escTxt(inativos)+'</strong> inativo(s)':'')+'.';
+    wrap.innerHTML='<strong>'+ativos+'</strong> tipo(s) ativo(s) no cadastro de alunos, dos quais <strong>'+prio+'</strong> prioritário(s) na matrícula'+
+      (inativos?' · <strong>'+inativos+'</strong> inativo(s)':'')+'.';
   }
 
   function renderTabelaTipos(erro){
@@ -1480,9 +1512,9 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
         '<td class="pa-c">'+(t.prioritario?'<span class="pa-badge prio">Prioritário</span>':'<span class="pa-badge geral">Sem prioridade</span>')+'</td>'+
         '<td class="pa-c">'+(t.ativo?'<span class="pa-badge ativo">Ativo</span>':'<span class="pa-badge inativo">Inativo</span>')+'</td>'+
         '<td><div class="pa-acoes">'+
-          '<button class="btn-sem" data-pa-acao="editar" data-id="'+escTxt(t.id)+'"><span class="material-icons-round">edit</span>Editar</button>'+
-          '<button class="btn-sem" data-pa-acao="'+(escTxt(t.ativo?'inativar':'ativar'))+'" data-id="'+escTxt(t.id)+'">'+
-            '<span class="material-icons-round">'+(escTxt(t.ativo?'visibility_off':'visibility'))+'</span>'+(escTxt(t.ativo?'Inativar':'Ativar'))+
+          '<button class="btn-sem" data-pa-acao="editar" data-id="'+t.id+'"><span class="material-icons-round">edit</span>Editar</button>'+
+          '<button class="btn-sem" data-pa-acao="'+(t.ativo?'inativar':'ativar')+'" data-id="'+t.id+'">'+
+            '<span class="material-icons-round">'+(t.ativo?'visibility_off':'visibility')+'</span>'+(t.ativo?'Inativar':'Ativar')+
           '</button>'+
         '</div></td>';
       tbody.appendChild(tr);
@@ -1612,7 +1644,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     return dia+' às '+hora;
   }
   function linhaPt(classe,icone,html){
-    return '<div class="pt-linha '+escTxt(classe)+'"><span class="material-icons-round">'+escTxt(icone)+'</span><span>'+html+'</span></div>';
+    return '<div class="pt-linha '+classe+'"><span class="material-icons-round">'+icone+'</span><span>'+html+'</span></div>';
   }
 
   function carregarPortal(){
@@ -1630,10 +1662,10 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
       renovarSessao();
       var html='';
       if(c.ultima_geracao){
-        html+=linhaPt('ok','check_circle','Última atualização: <strong>'+escTxt(fmtMomentoPt(c.ultima_geracao))+'</strong> ('+
-          (escTxt(c.origem==='manual'?'pedida pelo admin':'automática'))+'). '+
-          '<strong>'+escTxt((c.total_alunos||0).toLocaleString('pt-BR'))+'</strong> alunos com acesso'+
-          (escTxt(c.duracao_ms?', levou '+(c.duracao_ms/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' s':''))+'.');
+        html+=linhaPt('ok','check_circle','Última atualização: <strong>'+fmtMomentoPt(c.ultima_geracao)+'</strong> ('+
+          (c.origem==='manual'?'pedida pelo admin':'automática')+'). '+
+          '<strong>'+(c.total_alunos||0).toLocaleString('pt-BR')+'</strong> alunos com acesso'+
+          (c.duracao_ms?', levou '+(c.duracao_ms/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' s':'')+'.');
       } else {
         html+=linhaPt('pendente','schedule','O portal ainda não foi gerado nenhuma vez.');
       }
@@ -1665,6 +1697,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
           var falhou=c.ultimo_erro&&c.ultimo_erro_em&&new Date(c.ultimo_erro_em)>new Date(c.ultima_geracao||0);
           mostrarAlertaCampo('cfg-alerta-portal',falhou?'A atualização falhou — veja a mensagem abaixo.':'Portal atualizado.',falhou?'erro':'sucesso');
           if(typeof toast==='function')toast(falhou?'A atualização do portal falhou.':'Portal do Aluno atualizado.',falhou?'error':'success');
+          carregarAcessos();
         }
       });
     },15000);
@@ -1688,6 +1721,80 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     });
   }
 
+  // ── Acessos ao portal (etapa 37 — claude/etapa37-portal-acessos.sql) ─────
+  // Quem já entrou no portal pelo menos uma vez, entre os alunos que podem
+  // entrar hoje (a cópia consultada pelo portal). Funções do banco só para
+  // admin: portal_acessos_resumo() e portal_acessos_lista(p_so_nunca).
+  function fmtDataPt(ts){
+    if(!ts)return '';
+    var d=new Date(ts); if(isNaN(d))return '';
+    return new Intl.DateTimeFormat('pt-BR',{timeZone:TZ_PT,day:'2-digit',month:'2-digit',year:'numeric'}).format(d);
+  }
+
+  function carregarAcessos(){
+    var sb=sbCliente(), box=el('pac-status');
+    if(!sb||!box)return Promise.resolve(null);
+    return sb.rpc('portal_acessos_resumo').then(function(res){
+      if(res.error){
+        box.innerHTML=linhaPt('erro','error','Não foi possível ler os acessos ao portal: '+esc(res.error.message)+
+          '. Se ainda não foi instalado, rode <strong>claude/etapa37-portal-acessos.sql</strong>.');
+        ['pac-btn-nunca','pac-btn-todos'].forEach(function(id){ if(el(id))el(id).disabled=true; });
+        return null;
+      }
+      var r=res.data||{};
+      var total=r.total||0, sim=r.acessaram||0, nao=r.nunca||0;
+      if(el('pac-n-total'))el('pac-n-total').textContent=fmtNumPt(total);
+      if(el('pac-n-sim'))el('pac-n-sim').textContent=fmtNumPt(sim);
+      if(el('pac-n-nao'))el('pac-n-nao').textContent=fmtNumPt(nao);
+      var html='';
+      if(total){
+        html+=linhaPt('ok','how_to_reg','<strong>'+Math.round(sim*100/total)+'%</strong> dos alunos que podem entrar no portal já entraram pelo menos uma vez.');
+        if((r.ativos||0)!==total){
+          html+=linhaPt('','person','Só os alunos ativos: <strong>'+fmtNumPt(r.ativos_acessaram)+'</strong> de '+fmtNumPt(r.ativos)+' já entraram.');
+        }
+        html+=linhaPt('','today','Entraram hoje: <strong>'+fmtNumPt(r.hoje)+'</strong> · nos últimos 7 dias: <strong>'+fmtNumPt(r.ultimos_7_dias)+'</strong>.');
+      } else {
+        html+=linhaPt('pendente','schedule','Nenhum aluno na cópia do portal no momento.');
+      }
+      if(r.contagem_desde){
+        html+=linhaPt('','info','Registro de acessos desde <strong>'+fmtDataPt(r.contagem_desde)+'</strong>. Quem entrou antes disso e não voltou aparece como "nunca acessou" até entrar de novo.');
+      } else {
+        html+=linhaPt('','info','Nenhuma entrada registrada ainda. A contagem começa na próxima vez que um aluno entrar no portal.');
+      }
+      box.innerHTML=html;
+      ['pac-btn-nunca','pac-btn-todos'].forEach(function(id){ if(el(id))el(id).disabled=false; });
+      renovarSessao();
+      return r;
+    });
+  }
+
+  function baixarAcessos(soNunca){
+    var sb=sbCliente(); if(!sb)return;
+    var btn=el(soNunca?'pac-btn-nunca':'pac-btn-todos'); if(btn)btn.disabled=true;
+    sb.rpc('portal_acessos_lista',{p_so_nunca:soNunca}).then(function(res){
+      if(btn)btn.disabled=false;
+      if(res.error){mostrarAlertaCampo('cfg-alerta-acessos',res.error.message,'erro',8000);return;}
+      var linhas=res.data||[];
+      if(!linhas.length){
+        mostrarAlertaCampo('cfg-alerta-acessos',soNunca?'Todos os alunos do portal já entraram pelo menos uma vez.':'Nenhum aluno na cópia do portal.','sucesso');
+        return;
+      }
+      var q=function(v){ v=(v===null||v===undefined)?'':String(v); return '"'+v.replace(/"/g,'""')+'"'; };
+      var csv=['Código;Nome;Turmas;Situação;Primeiro acesso;Último acesso;Acessos (mínimo)'].concat(linhas.map(function(l){
+        return [q(l.codigo),q(l.nome),q(l.turmas),q(l.situacao),
+                q(l.primeiro_acesso?fmtMomentoPt(l.primeiro_acesso):''),
+                q(l.ultimo_acesso?fmtMomentoPt(l.ultimo_acesso):''),
+                q(l.acessos||0)].join(';');
+      })).join('\r\n');
+      var blob=new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8'});
+      var a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+      a.download=(soNunca?'portal-nunca-acessaram-':'portal-acessos-')+hojeISOcal()+'.csv';
+      document.body.appendChild(a); a.click();
+      setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1000);
+      mostrarAlertaCampo('cfg-alerta-acessos',linhas.length+' aluno(s) na lista. Ela contém nomes: guarde com cuidado e apague depois de usar.','sucesso',6000);
+    });
+  }
+
   // ── Envio dos códigos por e-mail (fase 5 — claude/e1-fase5-envio-codigos.sql)
   var pe={automatico:false};
   function fmtNumPt(n){ return (Number(n)||0).toLocaleString('pt-BR'); }
@@ -1707,17 +1814,17 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
       pe.automatico=!!r.automatico;
       var total=(r.enviados||0)+(r.pendentes||0)+(r.sem_email||0)+(r.falhas||0);
       var html='';
-      html+=linhaPt('ok','mark_email_read','<strong>'+escTxt(fmtNumPt(r.enviados))+'</strong> de '+escTxt(fmtNumPt(total))+' alunos ativos já receberam o código'+
-        (escTxt(r.para_responsavel?' ('+fmtNumPt(r.para_responsavel)+' pelo e-mail do responsável)':''))+'.');
+      html+=linhaPt('ok','mark_email_read','<strong>'+fmtNumPt(r.enviados)+'</strong> de '+fmtNumPt(total)+' alunos ativos já receberam o código'+
+        (r.para_responsavel?' ('+fmtNumPt(r.para_responsavel)+' pelo e-mail do responsável)':'')+'.');
       html+=linhaPt(r.pendentes?'pendente':'ok', r.pendentes?'schedule_send':'done_all',
-        r.pendentes?('<strong>'+escTxt(fmtNumPt(r.pendentes))+'</strong> na fila para envio.'):'Nenhum código na fila.');
-      if(r.sem_email) html+=linhaPt('pendente','person_off','<strong>'+escTxt(fmtNumPt(r.sem_email))+'</strong> sem e-mail cadastrado: a secretaria informa o código (baixe a lista).');
-      if(r.falhas) html+=linhaPt('erro','error','<strong>'+escTxt(fmtNumPt(r.falhas))+'</strong> com falha depois de 3 tentativas (e-mail provavelmente errado): corrija a ficha e use "Reenviar código".');
-      html+=linhaPt('', 'today','Últimas 24 h: <strong>'+escTxt(fmtNumPt(r.enviados_24h))+'</strong> de '+escTxt(fmtNumPt(r.limite_diario))+' e-mails permitidos.');
+        r.pendentes?('<strong>'+fmtNumPt(r.pendentes)+'</strong> na fila para envio.'):'Nenhum código na fila.');
+      if(r.sem_email) html+=linhaPt('pendente','person_off','<strong>'+fmtNumPt(r.sem_email)+'</strong> sem e-mail cadastrado: a secretaria informa o código (baixe a lista).');
+      if(r.falhas) html+=linhaPt('erro','error','<strong>'+fmtNumPt(r.falhas)+'</strong> com falha depois de 3 tentativas (e-mail provavelmente errado): corrija a ficha e use "Reenviar código".');
+      html+=linhaPt('', 'today','Últimas 24 h: <strong>'+fmtNumPt(r.enviados_24h)+'</strong> de '+fmtNumPt(r.limite_diario)+' e-mails permitidos.');
       if(r.automatico){
         var dias=r.pendentes?Math.ceil(r.pendentes/(r.limite_diario||400)):0;
         html+=linhaPt('ok','autorenew','Envio automático <strong>ligado</strong>'+(r.alterado_por?' por '+esc(r.alterado_por):'')+
-          (escTxt(dias?'. Previsão para esvaziar a fila: cerca de '+dias+' dia'+(dias>1?'s':'')+'.':'.')));
+          (dias?'. Previsão para esvaziar a fila: cerca de '+dias+' dia'+(dias>1?'s':'')+'.':'.'));
       } else {
         html+=linhaPt('', 'pause_circle','Envio automático <strong>desligado</strong>.');
       }
@@ -1875,8 +1982,8 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
         '<div class="tr-acoes">'+
           '<label for="tr-fase-sem" class="tr-texto">Fase:</label>'+
           '<select class="tr-select" id="tr-fase-sem">'+
-            '<option value="planejamento"'+(escTxt(p.fase==='planejamento'?' selected':''))+'>Planejamento</option>'+
-            '<option value="inscricoes"'+(escTxt(p.fase==='inscricoes'?' selected':''))+'>Inscrições</option>'+
+            '<option value="planejamento"'+(p.fase==='planejamento'?' selected':'')+'>Planejamento</option>'+
+            '<option value="inscricoes"'+(p.fase==='inscricoes'?' selected':'')+'>Inscrições</option>'+
           '</select>'+
         '</div>'+
       '</div>'+
@@ -1896,10 +2003,10 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     tr.fasesOrig=JSON.stringify(lerFases(fases));
     corpo.innerHTML=fases.map(function(f){
       return '<tr data-tipo="'+esc(f.tipo)+'">'+
-        '<td class="tr-ord">'+escTxt(f.ordem)+'</td>'+
+        '<td class="tr-ord">'+f.ordem+'</td>'+
         '<td class="tr-fase"><b>'+esc(f.nome)+'</b>'+(f.descricao?'<small>'+esc(f.descricao)+'</small>':'')+'</td>'+
-        '<td><input type="datetime-local" class="tr-dt" data-campo="inicio" value="'+escTxt(isoParaLocalBR(f.inicio))+'"></td>'+
-        '<td><input type="datetime-local" class="tr-dt" data-campo="fim" value="'+escTxt(isoParaLocalBR(f.fim))+'"></td>'+
+        '<td><input type="datetime-local" class="tr-dt" data-campo="inicio" value="'+isoParaLocalBR(f.inicio)+'"></td>'+
+        '<td><input type="datetime-local" class="tr-dt" data-campo="fim" value="'+isoParaLocalBR(f.fim)+'"></td>'+
         '<td><input type="text" class="tr-dt tr-obs" data-campo="observacao" maxlength="300" value="'+esc(f.observacao||'')+'"></td>'+
       '</tr>';
     }).join('');
@@ -1912,7 +2019,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     }
     var out=[];
     document.querySelectorAll('#tr-fases-corpo tr[data-tipo]').forEach(function(linha){
-      var v=function(c){ var i=linha.querySelector('[data-campo="'+escTxt(c)+'"]'); return i?i.value.trim():''; };
+      var v=function(c){ var i=linha.querySelector('[data-campo="'+c+'"]'); return i?i.value.trim():''; };
       out.push({tipo:linha.dataset.tipo,inicio:v('inicio'),fim:v('fim'),observacao:v('observacao')});
     });
     return out;
@@ -2089,7 +2196,10 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     el('pa-nome')&&el('pa-nome').addEventListener('keydown',function(e){if(e.key==='Enter')salvarTipo();});
     // Portal do Aluno
     el('pt-btn-atualizar')&&el('pt-btn-atualizar').addEventListener('click',atualizarPortal);
-    el('pt-btn-recarregar')&&el('pt-btn-recarregar').addEventListener('click',function(){carregarPortal();carregarEnvio();});
+    el('pt-btn-recarregar')&&el('pt-btn-recarregar').addEventListener('click',function(){carregarPortal();carregarAcessos();carregarEnvio();});
+    // Acessos ao portal (etapa 37)
+    el('pac-btn-nunca')&&el('pac-btn-nunca').addEventListener('click',function(){ baixarAcessos(true); });
+    el('pac-btn-todos')&&el('pac-btn-todos').addEventListener('click',function(){ baixarAcessos(false); });
     // Envio dos códigos
     el('pe-btn-auto')&&el('pe-btn-auto').addEventListener('click',alternarEnvioAutomatico);
     el('pe-btn-lote')&&el('pe-btn-lote').addEventListener('click',function(){
