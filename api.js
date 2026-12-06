@@ -254,7 +254,10 @@ async function postApi(acao, dados) {
 
     // ── TRANSIÇÃO: ENCERRAMENTO DAS TURMAS (etapa 20) ───────────────────────
     if (acao === 'enc.turma')     return await _rpcTransicao(sb, 'encerramento_turma', { p_turma_id: dados && dados.turma_id });
-    if (acao === 'enc.painel')    return await _rpcTransicao(sb, 'encerramento_painel', {});
+    // Etapa 39: painel filtrado por idioma e/ou professor (vazio = todas as
+    // turmas) e as opções desses filtros (idiomas e professores com turma).
+    if (acao === 'enc.painel')    return await _rpcTransicao(sb, 'encerramento_painel', { p_idioma_id: (dados && dados.idioma_id) || null, p_professor_id: (dados && dados.professor_id) || null });
+    if (acao === 'enc.filtros')   return await _rpcTransicao(sb, 'encerramento_filtros', {});
     if (acao === 'enc.entregar')  return await _rpcTransicao(sb, 'turma_entregar', { p_turma_id: dados && dados.turma_id }, 'Turma entregue.');
     if (acao === 'enc.devolver')  return await _rpcTransicao(sb, 'turma_devolver', { p_turma_id: dados && dados.turma_id }, 'Turma devolvida ao professor.');
     if (acao === 'enc.concluir')  return await _rpcTransicao(sb, 'turma_concluir', { p_turma_id: dados && dados.turma_id, p_forcar: !!(dados && dados.forcar) }, 'Turma concluída.');
