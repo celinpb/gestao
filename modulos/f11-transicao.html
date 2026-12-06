@@ -1174,7 +1174,11 @@
   // concluir / devolver / reabrir.
   // ===========================================================================
   var Enc = (function() {
-    var E = { carregado: false, turmas: [], cursos: [], idiomas: [], filtroIdioma: '', filtroSit: '', busca: '', turma: null, dadosTurma: null, alunoDest: null };
+    // Etapa 39: idiomaSel/profSel são filtros feitos NO BANCO (só as turmas
+    // escolhidas são calculadas). Nada é calculado enquanto nenhum dos dois
+    // estiver escolhido. '__todos' = todos os idiomas (mais lento).
+    var E = { carregado: false, opcoes: null, turmas: [], cursos: [], idiomaSel: '', profSel: '', consulta: 0,
+              filtroSit: '', busca: '', turma: null, dadosTurma: null, alunoDest: null };
     // Nomenclatura da escola (D-62): RETIDO = média abaixo da aprovação;
     // RETIDO POR FALTAS = frequência abaixo de 75% (desistente).
     var NOME_RES = { APROVADO: 'Aprovado', RETIDO: 'Retido', RETIDO_FALTAS: 'Retido por faltas', PENDENTE: 'Pendente' };
@@ -1195,29 +1199,72 @@
     var NOME_EST = { aberta: 'Em aberto', entregue: 'Entregue', concluida: 'Concluída' };
     function pronta(t) { return estado(t) === 'entregue' && !t.sem_nota && !t.aulas_sem_freq && !t.sugestoes_pendentes; }
 
+    function temFiltro() { return !!(E.idiomaSel || E.profSel); }
+
+    // 1ª vez: só as opções dos filtros (leve) e os cursos (janela de destino).
+    // Depois: recalcula as turmas do filtro escolhido, se houver.
     function atualizar() {
       var box = el('tr11-enc'); if (!box) return;
-      if (!E.carregado) box.innerHTML = '<div class="tr11-estado"><div class="spinner" style="margin:0 auto 10px;"></div><p>Calculando resultados de todas as turmas…</p></div>';
-      return Promise.all([api('enc.painel', {}), E.cursos.length ? null : api('cursos.listar', {})]).then(function(r) {
-        if (!r[0].sucesso) { box.innerHTML = '<div class="tt-vazio">' + esc(r[0].mensagem) + '<br>Confira se o arquivo <strong>etapa20-transicao-encerramento.sql</strong> já foi rodado.</div>'; return; }
-        if (r[1] && r[1].sucesso) {
-          E.cursos = r[1].dados || [];
-          var mapa = {};
-          E.cursos.forEach(function(c) { if (c.idiomas && c.idiomas.id) mapa[c.idiomas.id] = c.idiomas.nome; });
-          E.idiomas = Object.keys(mapa).map(function(id) { return { id: id, nome: mapa[id] }; }).sort(function(a, b) { return a.nome.localeCompare(b.nome, 'pt-BR'); });
+      if (E.carregado) return consultar();
+      box.innerHTML = '<div class="tr11-estado"><div class="spinner" style="margin:0 auto 10px;"></div><p>Carregando os filtros…</p></div>';
+      return Promise.all([api('enc.filtros', {}), E.cursos.length ? null : api('cursos.listar', {})]).then(function(r) {
+        if (!r[0].sucesso) { box.innerHTML = '<div class="tt-vazio">' + esc(r[0].mensagem) + '<br>Confira se o arquivo <strong>etapa39-encerramento-filtros.sql</strong> já foi rodado.</div>'; return; }
+        E.opcoes = r[0].dados || {};
+        if (r[1] && r[1].sucesso) E.cursos = r[1].dados || [];
+        montar(); E.carregado = true;
+        return consultar();
+      });
+    }
+
+    function consultar() {
+      if (!temFiltro()) { E.turmas = []; renderLista(); return Promise.resolve(); }
+      var n = ++E.consulta;
+      el('en-resumo').innerHTML = '';
+      el('en-lote').disabled = true;
+      el('en-corpo').innerHTML = '<tr><td colspan="8"><div class="tr11-estado" style="padding:28px 16px;"><div class="spinner" style="margin:0 auto 10px;"></div><p>Calculando resultados…</p></div></td></tr>';
+      return api('enc.painel', {
+        idioma_id: (E.idiomaSel && E.idiomaSel !== '__todos') ? E.idiomaSel : null,
+        professor_id: E.profSel || null
+      }).then(function(res) {
+        if (n !== E.consulta) return;   // chegou depois de uma consulta mais nova
+        if (!res.sucesso) {
+          E.turmas = [];
+          var demorou = /statement timeout/i.test(res.mensagem || '');
+          el('en-corpo').innerHTML = '<tr><td colspan="8"><div class="tt-vazio">' +
+            (demorou ? 'A consulta demorou demais. Escolha um idioma ou um professor para reduzir a lista.' : esc(res.mensagem)) +
+            '</div></td></tr>';
+          return;
         }
-        E.turmas = r[0].dados || [];
-        if (!E.carregado) { montar(); E.carregado = true; }
+        E.turmas = res.dados || [];
         renderLista();
       });
+    }
+
+    // Professores do idioma escolhido (ou todos, sem idioma específico).
+    function professoresDoIdioma() {
+      var ps = (E.opcoes && E.opcoes.professores) || [];
+      if (!E.idiomaSel || E.idiomaSel === '__todos') return ps;
+      return ps.filter(function(p) { return (p.idiomas || []).indexOf(E.idiomaSel) !== -1; });
+    }
+    function renderOpcoesProf() {
+      var ps = professoresDoIdioma();
+      if (E.profSel && !ps.some(function(p) { return p.id === E.profSel; })) E.profSel = '';
+      el('en-f-prof').innerHTML = '<option value="">Todos os professores</option>' + ps.map(function(p) {
+        return '<option value="' + esc(p.id) + '">' + esc(p.nome) + ' (' + p.turmas + ' turma' + (p.turmas > 1 ? 's' : '') + ')</option>';
+      }).join('');
+      el('en-f-prof').value = E.profSel;
     }
 
     function montar() {
       el('tr11-enc').innerHTML =
         '<div class="tt-resumo" id="en-resumo"></div>' +
         '<div class="tt-barra">' +
-          '<select class="tt-select" id="en-f-idioma"><option value="">Todos os idiomas</option>' +
-            E.idiomas.map(function(i) { return '<option value="' + esc(i.id) + '">' + esc(i.nome) + '</option>'; }).join('') + '</select>' +
+          '<select class="tt-select" id="en-f-idioma"><option value="">Escolha o idioma…</option>' +
+            ((E.opcoes && E.opcoes.idiomas) || []).map(function(i) {
+              return '<option value="' + esc(i.id) + '">' + esc(i.nome) + ' (' + i.turmas + ' turma' + (i.turmas > 1 ? 's' : '') + ')</option>';
+            }).join('') +
+            '<option value="__todos">Todos os idiomas (' + ((E.opcoes && E.opcoes.total_turmas) || 0) + ' turmas, mais lento)</option></select>' +
+          '<select class="tt-select" id="en-f-prof"></select>' +
           '<select class="tt-select" id="en-f-sit"><option value="">Todas as situações</option><option value="aberta">Em aberto</option><option value="entregue">Entregues</option>' +
             '<option value="pronta">Prontas para concluir</option><option value="concluida">Concluídas</option><option value="pendencia">Com pendência de notas/frequência</option><option value="sugestao">Com sugestão pendente</option></select>' +
           '<input type="search" class="tt-input tt-busca" id="en-f-busca" placeholder="Buscar código, curso ou professor…">' +
@@ -1250,16 +1297,24 @@
         '</div></div>';
       document.querySelectorAll('#tr11-enc [data-efechar]').forEach(function(b) { b.addEventListener('click', function() { el(b.dataset.efechar).classList.remove('show'); }); });
       document.querySelectorAll('#tr11-enc .tt-overlay').forEach(function(o) { o.addEventListener('click', function(e) { if (e.target === o) o.classList.remove('show'); }); });
-      el('en-f-idioma').addEventListener('change', function() { E.filtroIdioma = this.value; renderLista(); });
+      el('en-f-idioma').addEventListener('change', function() { E.idiomaSel = this.value; renderOpcoesProf(); consultar(); });
+      el('en-f-prof').addEventListener('change', function() { E.profSel = this.value; consultar(); });
+      renderOpcoesProf();
       el('en-f-sit').addEventListener('change', function() { E.filtroSit = this.value; renderLista(); });
       el('en-f-busca').addEventListener('input', function() { E.busca = this.value.trim().toLowerCase(); renderLista(); });
-      el('en-atualizar').addEventListener('click', atualizar);
+      el('en-atualizar').addEventListener('click', consultar);
       el('en-lote').addEventListener('click', concluirLote);
       el('en-d-ok').addEventListener('click', function() { salvarDestino(false); });
       el('en-d-tipo').addEventListener('change', function() { el('en-d-curso').disabled = this.value === 'padrao'; });
     }
 
     function renderLista() {
+      if (!temFiltro()) {
+        el('en-resumo').innerHTML = '';
+        el('en-lote').disabled = true;
+        el('en-corpo').innerHTML = '<tr><td colspan="8"><div class="tt-vazio">Escolha um idioma ou um professor para ver as turmas.</div></td></tr>';
+        return;
+      }
       var ts = E.turmas;
       var n = { aberta: 0, entregue: 0, concluida: 0 }, prontas = 0, sug = 0;
       ts.forEach(function(t) { n[estado(t)]++; if (pronta(t)) prontas++; sug += t.sugestoes_pendentes || 0; });
@@ -1272,7 +1327,6 @@
         '<div class="tt-resumo-item' + (sug ? ' alerta' : '') + '"><b>' + sug + '</b>sugestões pendentes</div>';
       el('en-lote').disabled = !prontas;
       var lista = ts.filter(function(t) {
-        if (E.filtroIdioma && t.idioma_id !== E.filtroIdioma) return false;
         var f = E.filtroSit;
         if (f === 'pronta' && !pronta(t)) return false;
         if (f === 'pendencia' && !(t.sem_nota || t.aulas_sem_freq) ) return false;
