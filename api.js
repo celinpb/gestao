@@ -225,6 +225,10 @@ async function postApi(acao, dados) {
     if (acao === 'ocorrencias.destinatarios') return await _rpcTransicao(sb, 'ocorrencia_destinatarios_lista', { p_ocorrencia_id: dados.id || dados.ocorrenciaId });
     if (acao === 'ocorrencias.opcoesDestinatarios') return await _rpcTransicao(sb, 'oco_destinatarios_opcoes', { p_aluno_id: dados.aluno_id || dados.alunoId });
     if (acao === 'ocorrencias.minhaContagem') return await _rpcTransicao(sb, 'oco_minha_caixa_contagem', {});
+    // Etapa 41: adiar ocorrências no "Para mim" (regras no banco).
+    if (acao === 'ocorrencias.adiar')               return await _rpcTransicao(sb, 'ocorrencia_adiar', { p_ocorrencia_id: dados.id || dados.ocorrenciaId, p_ate: dados.ate });
+    if (acao === 'ocorrencias.desfazerAdiamento')   return await _rpcTransicao(sb, 'ocorrencia_desfazer_adiamento', { p_ocorrencia_id: dados.id || dados.ocorrenciaId }, 'Ocorrência de volta ao seu painel.');
+    if (acao === 'ocorrencias.adiamentosHistorico') return await _rpcTransicao(sb, 'ocorrencia_adiamentos_historico', { p_ocorrencia_id: dados.id || dados.ocorrenciaId });
 
     // ── CONFIG ────────────────────────────────────────────────────────────────
     if (acao === 'config.get')   return await _configGet(sb);
@@ -1567,7 +1571,10 @@ async function _notasSalvar(sb, dados) {
 async function _ocorrenciasListar(sb, dados) {
   // minhaCaixa (etapa 34): só as que estão no painel "Para mim" de quem está
   // logado — filtro pelo campo calculado oco_na_minha_caixa.
+  // minhasAdiadas (etapa 41): só as que quem está logado adiou e ainda não
+  // voltaram — filtro pelo campo calculado oco_adiada_por_mim.
   var filtrarCaixa = !!(dados && dados.minhaCaixa);
+  var filtrarAdiadas = !!(dados && dados.minhasAdiadas);
   function montar(comFiltroCaixa) {
     return function(opcoes) {
       var query = sb.from('ocorrencias')
@@ -1575,13 +1582,16 @@ async function _ocorrenciasListar(sb, dados) {
         // logado pode fazer com cada ocorrência (a tela mostra só esses botões).
         // oco_caixa (etapa 34): situação da ocorrência para quem está logado
         // (no painel? nova? motivo — recebida/resposta/resolvida/reaberta).
-        .select('*, oco_permissoes, oco_caixa, alunos(nome_completo, nome_social), ocorrencia_destinatarios(usuario_id), ocorrencia_respostas(id, texto, criado_em, autor_id)', opcoes)
+        // oco_adiamentos (etapa 41): adiamentos ativos (admin/coordenação veem
+        // os de todos; os outros papéis, só o próprio).
+        .select('*, oco_permissoes, oco_caixa, oco_adiamentos, alunos(nome_completo, nome_social), ocorrencia_destinatarios(usuario_id), ocorrencia_respostas(id, texto, criado_em, autor_id)', opcoes)
         .order('criado_em', { ascending: false }).order('id');
       if (dados && dados.aluno_id)     query = query.eq('aluno_id', dados.aluno_id);
       if (dados && dados.status)       query = query.eq('status', dados.status);
       if (dados && dados.tipo)         query = query.eq('tipo', dados.tipo);
       if (dados && dados.semestre_id)  query = query.eq('semestre_ref_id', dados.semestre_id);
       if (comFiltroCaixa)              query = query.eq('oco_na_minha_caixa', true);
+      if (filtrarAdiadas)              query = query.eq('oco_adiada_por_mim', true);
       return query;
     };
   }
