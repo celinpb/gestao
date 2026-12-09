@@ -2,6 +2,12 @@
   F_Config.html
   Configurações gerais da escola, organizadas em abas: Escola (dados e logo),
   Semestres, Calendário, Público-alvo, Portal do Aluno e Regras de acesso.
+  (09/12) Portal do Aluno: card "Intervalo de atualização" (etapa 43). O admin
+  escolhe de quanto em quanto tempo a cópia do portal é refeita (30 min a
+  6 h), sem data de término ou até uma data; depois volta ao padrão de 6 h.
+  O card "Cópia consultada pelo portal" passa a mostrar a próxima
+  atualização e as novas tentativas automáticas quando a geração falha.
+  Exige claude/etapa43-intervalo-portal.sql.
   (05/12) Portal do Aluno: card "Acessos ao portal" (etapa 37): quantos alunos
   já entraram no portal pelo menos uma vez, quantos nunca entraram e listas
   para baixar. Exige claude/etapa37-portal-acessos.sql.
@@ -185,6 +191,12 @@
   .pt-linha.erro{color:#B01020;}
   .pt-linha.erro .material-icons-round{color:#E63946;}
   .pt-acoes{display:flex;gap:8px;flex-wrap:wrap;}
+  .pi-linha{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;}
+  .pi-linha .cfg-field{margin-bottom:12px;}
+  .pi-ate{display:flex;align-items:center;gap:8px;}
+  .pi-ate .cfg-input{width:170px;height:34px;}
+  .pi-radios label{text-transform:none;letter-spacing:0;font-size:13px;font-weight:400;margin:0;color:var(--c-text-1,#1A1A2E);}
+  .pi-padrao{font-size:12.5px;color:var(--c-text-2,#5C5C7A);background:#F7F6F2;border-radius:7px;padding:8px 11px;margin:2px 0 14px;line-height:1.5;}
   .pt-barra{height:8px;border-radius:99px;background:#F0EEE8;overflow:hidden;margin:2px 0 14px;}
   .pt-barra-fill{height:100%;width:0;background:#2A9D8F;border-radius:99px;transition:width 300ms ease;}
   .pt-reenviar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px;}
@@ -585,7 +597,54 @@
               <span class="material-icons-round">refresh</span>Ver situação
             </button>
           </div>
-          <div class="cfg-hint" style="margin-top:10px;">O portal mostra uma cópia das informações (turmas, frequência, notas e comentários), refeita automaticamente às 00h, 06h, 12h e 18h. Use "Atualizar agora" depois de um lançamento importante ou para corrigir um dado que um aluno apontou — a nova cópia fica pronta em até 2 minutos.</div>
+          <div class="cfg-hint" style="margin-top:10px;">O portal mostra uma cópia das informações (turmas, frequência, notas e comentários), refeita automaticamente <span id="pt-hint-horarios">às 00h, 06h, 12h e 18h</span>. Se a atualização falhar, o sistema tenta de novo sozinho a cada 5 minutos, até 3 vezes. Use "Atualizar agora" depois de um lançamento importante ou para corrigir um dado que um aluno apontou — a nova cópia fica pronta em até 2 minutos.</div>
+        </div>
+      </div>
+
+      <!-- Intervalo de atualização (etapa 43) -->
+      <div class="cfg-card">
+        <div class="cfg-card-header">
+          <span class="material-icons-round">schedule</span>
+          <span class="cfg-card-titulo">Intervalo de atualização</span>
+        </div>
+        <div class="cfg-card-corpo">
+          <div class="cfg-alerta" id="cfg-alerta-intervalo">
+            <span class="material-icons-round">check_circle</span>
+            <span id="cfg-alerta-intervalo-msg"></span>
+          </div>
+          <div class="pt-status" id="pi-status">Carregando…</div>
+          <div class="pi-linha">
+            <div class="cfg-field" style="max-width:220px;">
+              <label for="pi-intervalo">Atualizar a cada</label>
+              <select class="cfg-input" id="pi-intervalo">
+                <option value="30">30 minutos</option>
+                <option value="60">1 hora</option>
+                <option value="120">2 horas</option>
+                <option value="180">3 horas</option>
+                <option value="240">4 horas</option>
+                <option value="360">6 horas (padrão)</option>
+              </select>
+            </div>
+          </div>
+          <div class="cfg-field" id="pi-campo-validade">
+            <label>Por quanto tempo</label>
+            <div class="cal-radios pi-radios" style="margin-bottom:6px;align-items:center;">
+              <label><input type="radio" name="pi-validade" value="indeterminado" checked> Sem data de término</label>
+              <label class="pi-ate"><input type="radio" name="pi-validade" value="ate"> Até <input type="date" class="cfg-input" id="pi-ate"></label>
+            </div>
+          </div>
+          <div class="pi-padrao" id="pi-aviso-padrao">Depois da data escolhida, o portal volta sozinho ao padrão: atualização a cada 6 horas (00h, 06h, 12h e 18h).</div>
+          <div class="pt-acoes">
+            <button class="btn-cfg btn-cfg-primario" id="pi-btn-salvar">
+              <div class="spinner-btn"></div>
+              <span class="material-icons-round btn-txt" style="font-size:16px;">save</span>
+              <span class="btn-txt">Salvar intervalo</span>
+            </button>
+            <button class="btn-cfg btn-cfg-sec" id="pi-btn-padrao">
+              <span class="material-icons-round">restart_alt</span>Voltar ao padrão (a cada 6 horas)
+            </button>
+          </div>
+          <div class="cfg-hint" style="margin-top:10px;">Os horários sempre partem da meia-noite (com 1 hora: 00h, 01h, 02h…). Ao salvar, o portal já é atualizado em até 2 minutos, para os alunos verem o novo horário da próxima atualização. A data vale até as 23h59 do dia escolhido.</div>
         </div>
       </div>
 
@@ -1663,7 +1722,7 @@
       var html='';
       if(c.ultima_geracao){
         html+=linhaPt('ok','check_circle','Última atualização: <strong>'+fmtMomentoPt(c.ultima_geracao)+'</strong> ('+
-          (c.origem==='manual'?'pedida pelo admin':'automática')+'). '+
+          (c.origem==='manual'?'pedida pelo admin':c.origem==='nova_tentativa'?'nova tentativa automática':'automática')+'). '+
           '<strong>'+(c.total_alunos||0).toLocaleString('pt-BR')+'</strong> alunos com acesso'+
           (c.duracao_ms?', levou '+(c.duracao_ms/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' s':'')+'.');
       } else {
@@ -1672,6 +1731,17 @@
       if(c.ultimo_erro && (!c.ultima_geracao || new Date(c.ultimo_erro_em)>new Date(c.ultima_geracao))){
         html+=linhaPt('erro','error','A última tentativa falhou em '+fmtMomentoPt(c.ultimo_erro_em)+': '+esc(c.ultimo_erro)+
           '. Os alunos continuam vendo a atualização anterior.');
+        // Etapa 43: novas tentativas automáticas (até 3, a cada 5 min)
+        if(c.nova_tentativa_em){
+          html+=linhaPt('pendente','replay','Nova tentativa automática às <strong>'+fmtHoraPt(c.nova_tentativa_em)+'</strong> ('+
+            Math.min(c.falhas_seguidas||1,3)+'ª de 3).');
+        } else if((c.falhas_seguidas||0)>3){
+          html+=linhaPt('erro','replay','As 3 novas tentativas também falharam. O sistema tenta de novo no próximo horário'+
+            (c.proxima_prevista?' ('+fmtMomentoPt(c.proxima_prevista)+')':'')+'. Se o erro continuar, guarde a mensagem acima para análise.');
+        }
+      }
+      if(c.proxima_prevista){
+        html+=linhaPt('','event','Próxima atualização automática: <strong>'+fmtMomentoPt(c.proxima_prevista)+'</strong>.');
       }
       if(c.solicitado_em){
         html+=linhaPt('pendente','hourglass_top','Atualização pedida por '+esc(c.solicitado_por||'admin')+' em '+fmtMomentoPt(c.solicitado_em)+
@@ -1681,6 +1751,7 @@
       var btn=el('pt-btn-atualizar');
       if(btn){btn.disabled=!!c.solicitado_em; btn.classList.remove('loading');}
       if(c.solicitado_em) acompanharPortal(); else pararAcompanhar();
+      mostrarIntervalo(c);
       return c;
     });
   }
@@ -1717,6 +1788,101 @@
       }
       mostrarAlertaCampo('cfg-alerta-portal',(res.data&&res.data.mensagem)||'Atualização solicitada.','sucesso');
       if(typeof toast==='function')toast('Atualização do portal solicitada.','success');
+      carregarPortal();
+    });
+  }
+
+  // ── Intervalo de atualização (etapa 43 — claude/etapa43-intervalo-portal.sql)
+  // As colunas intervalo_* de consulta_controle chegam no mesmo select de
+  // carregarPortal(). Mudança só por consulta_definir_intervalo(), que barra
+  // quem não é admin e já pede uma atualização.
+  var PI_PADRAO=360;
+  function fmtHoraPt(ts){
+    var d=new Date(ts); if(isNaN(d))return '—';
+    return new Intl.DateTimeFormat('pt-BR',{timeZone:TZ_PT,hour:'2-digit',minute:'2-digit'}).format(d);
+  }
+  function hojePt(){
+    return new Intl.DateTimeFormat('en-CA',{timeZone:TZ_PT,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  }
+  function fmtDiaIso(iso){ var p=String(iso||'').split('-'); return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:'—'; }
+  function textoIntervalo(min){
+    min=Number(min)||PI_PADRAO;
+    if(min<60)return min+' minutos';
+    return min===60?'1 hora':(min/60)+' horas';
+  }
+  // Texto dos horários: "às 00h, 06h, 12h e 18h" ou "a cada 1 hora, a partir da meia-noite"
+  function textoHorarios(min){
+    min=Number(min)||PI_PADRAO;
+    if(min===PI_PADRAO)return 'às 00h, 06h, 12h e 18h';
+    return 'a cada '+textoIntervalo(min)+', a partir da meia-noite';
+  }
+  // Intervalo em vigor agora (o banco faz a mesma conta; aqui é só para mostrar)
+  function intervaloVigente(c){
+    if(!c||!c.intervalo_min)return null;
+    if(c.intervalo_ate && c.intervalo_ate<hojePt())return null;
+    return c;
+  }
+  function mostrarIntervalo(c){
+    var box=el('pi-status'); if(!box)return;
+    var v=intervaloVigente(c), html='';
+    if(v){
+      html+=linhaPt('ok','schedule','Em vigor: atualização <strong>a cada '+textoIntervalo(v.intervalo_min)+'</strong>'+
+        (v.intervalo_ate?', <strong>até '+fmtDiaIso(v.intervalo_ate)+'</strong> (23h59). Depois, volta ao padrão: a cada 6 horas (00h, 06h, 12h e 18h).'
+                        :', <strong>sem data de término</strong>. O padrão (a cada 6 horas) só volta com o botão "Voltar ao padrão".'));
+      if(v.intervalo_por)html+=linhaPt('','person','Definido por '+esc(v.intervalo_por)+(v.intervalo_em?' em '+fmtMomentoPt(v.intervalo_em):'')+'.');
+    } else {
+      html+=linhaPt('ok','schedule','Em vigor: <strong>padrão</strong>, atualização a cada 6 horas (00h, 06h, 12h e 18h).');
+      if(c&&c.intervalo_por&&c.intervalo_em)html+=linhaPt('','history','Última mudança: '+esc(c.intervalo_por)+' em '+fmtMomentoPt(c.intervalo_em)+'.');
+    }
+    box.innerHTML=html;
+    if(el('pt-hint-horarios'))el('pt-hint-horarios').textContent=textoHorarios(v?v.intervalo_min:PI_PADRAO);
+    if(el('pi-btn-padrao'))el('pi-btn-padrao').disabled=!v;
+    // Formulário: só preenche na primeira carga ou depois de salvar (não
+    // atropela o que o admin está escolhendo enquanto a situação recarrega).
+    if(!pt.formPronto){
+      pt.formPronto=true;
+      el('pi-intervalo').value=String(v?v.intervalo_min:PI_PADRAO);
+      var ate=v&&v.intervalo_ate;
+      document.querySelector('input[name="pi-validade"][value="'+(ate?'ate':'indeterminado')+'"]').checked=true;
+      el('pi-ate').value=ate||'';
+      ajustarFormIntervalo();
+    }
+  }
+  function ajustarFormIntervalo(){
+    var padrao=el('pi-intervalo').value===String(PI_PADRAO);
+    var ate=(document.querySelector('input[name="pi-validade"]:checked')||{}).value==='ate';
+    el('pi-ate').min=hojePt();
+    el('pi-campo-validade').style.display=padrao?'none':'';
+    el('pi-aviso-padrao').style.display=(!padrao&&ate)?'':'none';
+  }
+  function salvarIntervalo(padrao){
+    var min=padrao?PI_PADRAO:Number(el('pi-intervalo').value);
+    var ate=null, msg;
+    if(min!==PI_PADRAO){
+      if((document.querySelector('input[name="pi-validade"]:checked')||{}).value==='ate'){
+        ate=el('pi-ate').value;
+        if(!ate){ mostrarAlertaCampo('cfg-alerta-intervalo','Escolha a data final ou marque "Sem data de término".','erro'); return; }
+        if(ate<hojePt()){ mostrarAlertaCampo('cfg-alerta-intervalo','A data final não pode ser anterior a hoje.','erro'); return; }
+      }
+      msg='Atualizar o Portal do Aluno a cada '+textoIntervalo(min)+
+        (ate?' até '+fmtDiaIso(ate)+'?\n\nDepois dessa data, volta sozinho ao padrão: a cada 6 horas (00h, 06h, 12h e 18h).'
+            :', sem data de término?\n\nO padrão (a cada 6 horas) só volta quando você usar "Voltar ao padrão".');
+    } else {
+      msg='Voltar ao padrão: atualizar o Portal do Aluno a cada 6 horas (00h, 06h, 12h e 18h)?';
+    }
+    if(!confirm(msg+'\n\nO portal já é atualizado em até 2 minutos.'))return;
+    var sb=sbCliente(); if(!sb)return;
+    var btn=el(padrao?'pi-btn-padrao':'pi-btn-salvar'); if(btn){btn.disabled=true;btn.classList.add('loading');}
+    sb.rpc('consulta_definir_intervalo',{p_minutos:min===PI_PADRAO?null:min,p_ate:ate}).then(function(res){
+      if(btn){btn.disabled=false;btn.classList.remove('loading');}
+      if(res.error){
+        mostrarAlertaCampo('cfg-alerta-intervalo','Não foi possível salvar: '+res.error.message+
+          (/consulta_definir_intervalo/.test(res.error.message||'')?' (rode claude/etapa43-intervalo-portal.sql)':''),'erro',8000);
+        return;
+      }
+      mostrarAlertaCampo('cfg-alerta-intervalo',(res.data&&res.data.mensagem)||'Intervalo salvo.','sucesso',8000);
+      if(typeof toast==='function')toast(padrao?'Portal de volta ao padrão (6 h).':'Intervalo do portal salvo.','success');
+      pt.formPronto=false;
       carregarPortal();
     });
   }
@@ -2196,6 +2362,12 @@
     el('pa-nome')&&el('pa-nome').addEventListener('keydown',function(e){if(e.key==='Enter')salvarTipo();});
     // Portal do Aluno
     el('pt-btn-atualizar')&&el('pt-btn-atualizar').addEventListener('click',atualizarPortal);
+    // Etapa 43: intervalo de atualização
+    el('pi-intervalo')&&el('pi-intervalo').addEventListener('change',ajustarFormIntervalo);
+    document.querySelectorAll('input[name="pi-validade"]').forEach(function(r){ r.addEventListener('change',ajustarFormIntervalo); });
+    el('pi-ate')&&el('pi-ate').addEventListener('focus',function(){ var r=document.querySelector('input[name="pi-validade"][value="ate"]'); if(r&&!r.checked){r.checked=true;ajustarFormIntervalo();} });
+    el('pi-btn-salvar')&&el('pi-btn-salvar').addEventListener('click',function(){ salvarIntervalo(false); });
+    el('pi-btn-padrao')&&el('pi-btn-padrao').addEventListener('click',function(){ salvarIntervalo(true); });
     el('pt-btn-recarregar')&&el('pt-btn-recarregar').addEventListener('click',function(){carregarPortal();carregarAcessos();carregarEnvio();});
     // Acessos ao portal (etapa 37)
     el('pac-btn-nunca')&&el('pac-btn-nunca').addEventListener('click',function(){ baixarAcessos(true); });
