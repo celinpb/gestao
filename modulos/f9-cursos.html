@@ -774,7 +774,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     return{id:c.id,CursoID:c.external_id||'',Nome:c.nome||'',Sigla:c.sigla||'',Idioma:idioma,idioma_id:c.idioma_id,
       IdadeMin:num(c.idade_minima_meses),IdadeMax:num(c.idade_maxima_meses),AvaliacaoIDs:avIds,ProximoIDs:proxIds,Ativo:c.ativo!==false};
   }
-  function normAv(a){return{id:a.id,AvaliacaoID:a.external_id||a.id,ComponenteNota:a.componente_nota||'',Tipo:a.tipo||'',QntNotas:a.quantidade_notas||1,NotaMin:a.nota_minima,NotaMax:a.nota_maxima,NotaAprovacao:a.nota_aprovacao,Obrigatoria:a.nota_obrigatoria};}
+  function normAv(a){return{id:a.id,ExternalID:a.external_id||'',AvaliacaoID:a.external_id||a.id,ComponenteNota:a.componente_nota||'',Tipo:a.tipo||'',QntNotas:a.quantidade_notas||1,NotaMin:a.nota_minima,NotaMax:a.nota_maxima,NotaAprovacao:a.nota_aprovacao,Obrigatoria:a.nota_obrigatoria};}
 
   function init(){
     var u=(typeof App!=='undefined'&&App.usuario)?App.usuario:null;
@@ -978,8 +978,9 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
         '<td>'+(escTxt(a.ComponenteNota||'—'))+'</td>'+
         '<td>'+(escTxt(a.Tipo||'—'))+'</td>'+
         '<td>'+escTxt(a.QntNotas)+'</td>'+
-        '<td>'+(escTxt(a.NotaAprovacao||'—'))+'</td>'+
-        '<td>'+(escTxt(a.NotaMin!==undefined?a.NotaMin:'—'))+'</td>'+
+        // Etapa 42: ordem igual ao cabeçalho (Nota mínima, depois Aprovação); 0 aparece como 0
+        '<td>'+(escTxt(a.NotaMin!=null?a.NotaMin:'—'))+'</td>'+
+        '<td>'+(escTxt(a.NotaAprovacao!=null?a.NotaAprovacao:'—'))+'</td>'+
         '<td>'+(escTxt(a.Obrigatoria?'Sim':'Não'))+'</td>'+
         '<td class="f9-acoes-cel">'+
           (S.podeEditar?'<button class="btn-linha" data-id="'+escTxt(a.id)+'"><span class="material-icons-round">edit</span>Editar</button>':'')+
@@ -1059,10 +1060,14 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
   function abrirModalAv(modo,a){
     S.modoAv=modo;S.avSel=a||null;
     if(el('modal-av-titulo'))el('modal-av-titulo').textContent=modo==='novo'?'Nova avaliação':'Editar avaliação';
+    // Etapa 42: o campo AvaliacaoID e as notas mín./máx. passam a ser preenchidos ao abrir
+    if(el('fa-id'))        el('fa-id').value        =a?(a.ExternalID||''):'';
+    if(el('fa-min'))       el('fa-min').value       =a&&a.NotaMin!=null?a.NotaMin:0;
+    if(el('fa-max'))       el('fa-max').value       =a&&a.NotaMax!=null?a.NotaMax:100;
     if(el('fa-componente'))el('fa-componente').value=a?(a.ComponenteNota||''):'';
     if(el('fa-tipo'))      el('fa-tipo').value      =a?(a.Tipo||'Nota bruta'):'Nota bruta';
     if(el('fa-qnt'))       el('fa-qnt').value       =a?(a.QntNotas||1):1;
-    if(el('fa-aprovacao')) el('fa-aprovacao').value =a?(a.NotaAprovacao||70):70;
+    if(el('fa-aprovacao')) el('fa-aprovacao').value =a&&a.NotaAprovacao!=null?a.NotaAprovacao:70;
     if(el('fa-obrigatoria'))el('fa-obrigatoria').checked=a?!!a.Obrigatoria:true;
     if(el('modal-av-alerta'))el('modal-av-alerta').className='f9-modal-alerta';
     if(el('modal-av-overlay'))el('modal-av-overlay').style.display='flex';
@@ -1070,13 +1075,19 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
 
   function salvarAv(){
     var comp=val('fa-componente'),tipo=el('fa-tipo')?el('fa-tipo').value:'';
-    var qtd=parseInt(val('fa-qnt'))||1,aprov=parseFloat(val('fa-aprovacao'))||70;
+    var qtd=parseInt(val('fa-qnt'))||1;
+    // Etapa 42: lê AvaliacaoID e as notas digitadas (antes eram ignorados: mín. 0 e máx. 100 fixos)
+    var ext=val('fa-id');
+    function numOu(id,padrao){var v=val(id);if(v==='')return padrao;var n=parseFloat(v.replace(',','.'));return isNaN(n)?NaN:n;}
+    var nMin=numOu('fa-min',0),nMax=numOu('fa-max',100),aprov=numOu('fa-aprovacao',NaN);
     var obrig=el('fa-obrigatoria')?el('fa-obrigatoria').checked:true;
-    if(!comp||!tipo){
-      if(el('modal-av-alerta')){el('modal-av-alerta').className='f9-modal-alerta show erro';el('modal-av-alerta').querySelector('span:last-child').textContent='Componente e tipo são obrigatórios.';}
-      return;
-    }
-    var dados={componente_nota:comp,tipo:tipo,quantidade_notas:qtd,nota_minima:0,nota_maxima:100,nota_aprovacao:aprov,nota_obrigatoria:obrig};
+    function alertaAv(msg){if(el('modal-av-alerta')){el('modal-av-alerta').className='f9-modal-alerta show erro';el('modal-av-alerta').querySelector('span:last-child').textContent=msg;}}
+    if(!ext||!comp||!tipo){alertaAv('AvaliacaoID, componente e tipo são obrigatórios.');return;}
+    var extRepetido=S.avaliacoes.some(function(o){return o.ExternalID.toLowerCase()===ext.toLowerCase()&&(!S.avSel||o.id!==S.avSel.id);});
+    if(extRepetido){alertaAv('Já existe uma avaliação com o AvaliacaoID "'+ext+'".');return;}
+    if(isNaN(nMin)||isNaN(nMax)||nMin>=nMax){alertaAv('Nota mínima e máxima inválidas (a mínima deve ser menor que a máxima).');return;}
+    if(isNaN(aprov)||aprov<nMin||aprov>nMax){alertaAv('A nota de aprovação deve ficar entre a nota mínima e a máxima.');return;}
+    var dados={external_id:ext,componente_nota:comp,tipo:tipo,quantidade_notas:qtd,nota_minima:nMin,nota_maxima:nMax,nota_aprovacao:aprov,nota_obrigatoria:obrig};
     var acao=S.modoAv==='novo'?'avaliacoes.criar':'avaliacoes.atualizar';
     if(S.modoAv==='editar') dados.id=S.avSel.id;
     if(el('btn-salvar-av')){el('btn-salvar-av').disabled=true;el('btn-salvar-av').classList.add('loading');}
