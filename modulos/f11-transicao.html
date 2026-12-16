@@ -158,6 +158,16 @@
   .en-est.pend{background:rgba(212,168,67,0.18);color:#8A6412;}
   #tr11-remat .tt-tabela td .tt-selo{margin:3px 4px 0 0;}
   #rm-info{margin-bottom:14px;}
+  /* Paginação (etapa 49) */
+  .rm-pag{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:center;padding:14px 12px;border-top:1px solid var(--c-border,#E8E7E2);}
+  .rm-pag:empty{display:none;}
+  .rm-pag .rm-pag-txt{width:100%;text-align:center;font-size:12px;color:var(--c-text-3,#9898B0);margin-bottom:2px;}
+  .rm-pag button{min-width:34px;height:32px;padding:0 10px;border-radius:7px;border:1.5px solid var(--c-border,#E8E7E2);background:#fff;font-family:var(--font-sans,sans-serif);font-size:13px;cursor:pointer;color:var(--c-text-1,#1A1A2E);}
+  .rm-pag button:hover{background:#F5F4F0;}
+  .rm-pag button.atual{background:#E63946;border-color:#E63946;color:#fff;font-weight:600;cursor:default;opacity:1;}
+  .rm-pag button:disabled:not(.atual){opacity:0.45;cursor:not-allowed;}
+  .rm-pag .rm-pag-ret{color:var(--c-text-3,#9898B0);padding:0 2px;}
+  #rm-corpo.carregando{opacity:0.5;}
   .dp-linha{display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;padding-bottom:4px;}
   .dp-min{margin:8px 0;}
   .dp-dia{font-size:11px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:var(--c-text-3,#9898B0);padding:12px 0 4px;}
@@ -1549,8 +1559,12 @@
   // (secretaria, coordenação e admin) e planilha do resultado.
   // ===========================================================================
   var Remat = (function() {
-    var R = { carregado: false, dados: null, cursos: [], idiomas: [], ver: 'solic', filtroSit: '', filtroIdioma: '', busca: '',
-              acao: null, registro: null };
+    // Etapa 49: o resumo vem de rematricula_painel_resumo() e as listas vêm
+    // paginadas do banco (50 por página). O painel completo (remat.painel)
+    // só é buscado para montar a planilha.
+    var POR_PAGINA = 50;
+    var R = { carregado: false, resumo: null, itens: [], total: 0, pagina: 1, cursos: [], idiomas: [], ver: 'solic',
+              filtroSit: 'analise', filtroIdioma: '', busca: '', acao: null, registro: null, seq: 0, tBusca: null, em: null };
     var NOME_ST = { enviada: 'Enviada', aguardando_conclusao: 'Aguardando conclusão', deferida: 'Deferida',
                     lista_espera: 'Lista de espera', indeferida: 'Indeferida', pendente: 'Pendente' };
     var COR_ST = { enviada: 'aberta', aguardando_conclusao: 'aberta', deferida: 'concluida', lista_espera: 'entregue',
@@ -1573,19 +1587,46 @@
     function atualizar() {
       var box = el('tr11-remat'); if (!box) return;
       if (!R.carregado) box.innerHTML = '<div class="tr11-estado"><div class="spinner" style="margin:0 auto 10px;"></div><p>Carregando a rematrícula…</p></div>';
-      return Promise.all([api('remat.painel', {}), R.cursos.length ? null : api('cursos.listar', {})]).then(function(r) {
-        if (!r[0].sucesso) { box.innerHTML = '<div class="tt-vazio">' + esc(r[0].mensagem) + '<br>Confira se o arquivo <strong>etapa21-transicao-rematricula.sql</strong> já foi rodado.</div>'; R.carregado = false; return; }
+      return Promise.all([api('remat.resumo', {}), R.cursos.length ? null : api('cursos.listar', {})]).then(function(r) {
+        if (!r[0].sucesso) { box.innerHTML = '<div class="tt-vazio">' + esc(r[0].mensagem) + '<br>Confira se os arquivos <strong>etapa21-transicao-rematricula.sql</strong> e <strong>etapa49-rematricula-paginacao.sql</strong> já foram rodados.</div>'; R.carregado = false; return; }
         if (r[1] && r[1].sucesso) {
           R.cursos = r[1].dados || [];
           var mapa = {};
           R.cursos.forEach(function(c) { if (c.idiomas && c.idiomas.id) mapa[c.idiomas.id] = c.idiomas.nome; });
           R.idiomas = Object.keys(mapa).map(function(id) { return { id: id, nome: mapa[id] }; }).sort(function(a, b) { return a.nome.localeCompare(b.nome, 'pt-BR'); });
         }
-        R.dados = r[0].dados || {};
+        R.resumo = r[0].dados || {};
+        R.em = new Date();
         if (!R.carregado) { montar(); R.carregado = true; }
-        renderResumo(); renderLista();
+        renderResumo();
+        return carregarLista();
       });
     }
+
+    // Busca no banco a página atual da lista escolhida (solicitações ou sem
+    // solicitação). "Por turma" usa o resumo, que já traz todas as turmas.
+    function carregarLista() {
+      if (R.ver === 'turmas') { renderLista(); return Promise.resolve(); }
+      var seq = ++R.seq, corpo = el('rm-corpo');
+      corpo.classList.add('carregando');
+      var acao = R.ver === 'sem' ? 'remat.semSolicitacao' : 'remat.solicitacoes';
+      return api(acao, { situacao: R.filtroSit, idioma: R.filtroIdioma, busca: R.busca, pagina: R.pagina, por_pagina: POR_PAGINA }).then(function(res) {
+        if (seq !== R.seq) return; // já foi pedida outra página/filtro depois desta
+        corpo.classList.remove('carregando');
+        if (!res.sucesso) {
+          R.itens = []; R.total = 0;
+          el('rm-cab').innerHTML = '';
+          corpo.innerHTML = '<tr><td colspan="7" class="tt-vazio">' + esc(res.mensagem) + '</td></tr>';
+          el('rm-pag').innerHTML = '';
+          return;
+        }
+        var d = res.dados || {};
+        R.itens = d.itens || []; R.total = d.total || 0; R.pagina = d.pagina || 1;
+        renderLista();
+      });
+    }
+    function irPara(p) { R.pagina = p; carregarLista(); }
+    function filtrou() { R.pagina = 1; carregarLista(); }
 
     function montar() {
       el('tr11-remat').innerHTML =
@@ -1593,7 +1634,7 @@
         '<p class="tt-aviso" id="rm-info"></p>' +
         '<div class="tt-barra">' +
           '<select class="tt-select" id="rm-ver"><option value="solic">Solicitações</option><option value="turmas">Por turma</option><option value="sem">Sem solicitação</option></select>' +
-          '<select class="tt-select" id="rm-f-sit"><option value="">Todas as situações</option><option value="excecoes">Exceções (pendentes e indeferidas)</option>' +
+          '<select class="tt-select" id="rm-f-sit"><option value="analise" selected>A analisar (enviadas, aguardando conclusão e pendentes)</option><option value="">Todas as situações</option><option value="excecoes">Exceções (pendentes e indeferidas)</option>' +
             Object.keys(NOME_ST).map(function(k) { return '<option value="' + k + '">' + NOME_ST[k] + '</option>'; }).join('') +
             '<option value="retardatario">Retardatários</option></select>' +
           '<select class="tt-select" id="rm-f-idioma"><option value="">Todos os idiomas</option>' +
@@ -1605,7 +1646,7 @@
           '<button class="tt-btn" id="rm-xlsx"><span class="material-icons-round">download</span>Baixar planilha (.xlsx)</button>' +
           (coord() ? '<button class="tt-btn prim" id="rm-cruzar"><span class="material-icons-round">merge_type</span>Rodar cruzamento</button>' : '') +
         '</div>' +
-        '<div class="tt-card"><div class="tt-tabela-wrap"><table class="tt-tabela"><thead id="rm-cab"></thead><tbody id="rm-corpo"></tbody></table></div></div>' +
+        '<div class="tt-card"><div class="tt-tabela-wrap"><table class="tt-tabela"><thead id="rm-cab"></thead><tbody id="rm-corpo"></tbody></table></div><div class="rm-pag" id="rm-pag"></div></div>' +
         // motivo (deferir/indeferir)
         '<div class="tt-overlay" id="rm-m-motivo"><div class="tt-modal">' +
           '<div class="tt-modal-h"><span id="rm-mo-titulo">Indeferir</span><button class="tt-ico" data-rfechar="rm-m-motivo"><span class="material-icons-round">close</span></button></div>' +
@@ -1624,10 +1665,20 @@
           '<div class="tt-modal-f"><button class="tt-btn" data-rfechar="rm-m-reg">Fechar</button></div>' +
         '</div></div>';
       document.querySelectorAll('#tr11-remat [data-rfechar]').forEach(function(b) { b.addEventListener('click', function() { el(b.dataset.rfechar).classList.remove('show'); }); });
-      el('rm-ver').addEventListener('change', function() { R.ver = this.value; el('rm-f-sit').style.display = R.ver === 'solic' ? '' : 'none'; renderLista(); });
-      el('rm-f-sit').addEventListener('change', function() { R.filtroSit = this.value; renderLista(); });
-      el('rm-f-idioma').addEventListener('change', function() { R.filtroIdioma = this.value; renderLista(); });
-      el('rm-f-busca').addEventListener('input', function() { R.busca = this.value.trim().toLowerCase(); renderLista(); });
+      el('rm-ver').addEventListener('change', function() { R.ver = this.value; el('rm-f-sit').style.display = R.ver === 'solic' ? '' : 'none'; filtrou(); });
+      el('rm-f-sit').addEventListener('change', function() { R.filtroSit = this.value; filtrou(); });
+      el('rm-f-idioma').addEventListener('change', function() { R.filtroIdioma = this.value; filtrou(); });
+      // Espera a pessoa parar de digitar (0,4 s) antes de consultar o banco.
+      el('rm-f-busca').addEventListener('input', function() {
+        var v = this.value.trim().toLowerCase();
+        clearTimeout(R.tBusca);
+        R.tBusca = setTimeout(function() { if (v === R.busca) return; R.busca = v; filtrou(); }, 400);
+      });
+      el('rm-pag').addEventListener('click', function(e) {
+        var b = e.target.closest('[data-pag]'); if (!b || b.disabled) return;
+        irPara(Number(b.dataset.pag));
+        el('tr11-remat').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
       el('rm-atualizar').addEventListener('click', atualizar);
       el('rm-registrar').addEventListener('click', abrirRegistro);
       el('rm-xlsx').addEventListener('click', baixarPlanilha);
@@ -1637,26 +1688,25 @@
       el('rm-r-cod').addEventListener('keydown', function(e) { if (e.key === 'Enter') buscarAluno(); });
       el('rm-corpo').addEventListener('click', function(e) {
         var b = e.target.closest('[data-racao]'); if (!b) return;
-        var s = (R.dados.solicitacoes || []).filter(function(x) { return x.id === b.dataset.id; })[0]; if (!s) return;
+        var s = R.itens.filter(function(x) { return x.id === b.dataset.id; })[0]; if (!s) return;
         if (b.dataset.racao === 'deferir') abrirMotivo('deferir', s);
         else if (b.dataset.racao === 'indeferir') abrirMotivo('indeferir', s);
         else if (b.dataset.racao === 'reavaliar') reavaliar(s);
       });
     }
 
-    function contar(f) { return (R.dados.solicitacoes || []).filter(f).length; }
     function renderResumo() {
-      var d = R.dados, sol = d.solicitacoes || [];
-      function item(n, rot, cls) { return '<div class="tt-resumo-item' + (cls ? ' ' + cls : '') + '"><b>' + n + '</b>' + rot + '</div>'; }
+      var d = R.resumo, k = d.contagens || {};
+      function item(n, rot, cls) { return '<div class="tt-resumo-item' + (cls ? ' ' + cls : '') + '"><b>' + (n || 0) + '</b>' + rot + '</div>'; }
       el('rm-resumo').innerHTML =
-        item(sol.length, 'solicitações') +
-        item(contar(function(s) { return s.status === 'deferida'; }), 'deferidas') +
-        item(contar(function(s) { return s.status === 'lista_espera'; }), 'na lista de espera') +
-        item(contar(function(s) { return s.status === 'enviada' || s.status === 'aguardando_conclusao'; }), 'aguardando análise') +
-        item(contar(function(s) { return s.status === 'pendente'; }), 'pendentes', contar(function(s) { return s.status === 'pendente'; }) ? 'alerta' : '') +
-        item(contar(function(s) { return s.status === 'indeferida'; }), 'indeferidas') +
-        item(contar(function(s) { return s.tipo === 'retardatario'; }), 'retardatários') +
-        item((d.sem_solicitacao || []).length, 'matrículas sem solicitação');
+        item(k.total, 'solicitações') +
+        item(k.deferida, 'deferidas') +
+        item(k.lista_espera, 'na lista de espera') +
+        item(k.aguardando, 'aguardando análise') +
+        item(k.pendente, 'pendentes', k.pendente ? 'alerta' : '') +
+        item(k.indeferida, 'indeferidas') +
+        item(k.retardatario, 'retardatários') +
+        item(k.sem_solicitacao, 'matrículas sem solicitação');
       var p = d.periodo || {}, cfg = d.config || {}, cz = d.cruzamento || {};
       var rem = p.rematricula || {};
       el('rm-info').innerHTML =
@@ -1665,15 +1715,17 @@
         ' · Último cruzamento: ' + (cz.em ? fmtD(cz.em) + (cz.por ? ' por ' + esc(cz.por) : '') : '<em>nenhum</em>') +
         ' · Trava de modalidade: <b>' + (cfg.manter_modalidade ? 'ligada' : 'desligada') + '</b>' +
         ' · Decreto 46.371: <b>' + (cfg.aplicar_decreto_46371 ? 'ligado' : 'desligado') + '</b>' +
-        (d.canceladas ? ' · ' + d.canceladas + ' cancelada(s) pelos alunos' : '');
+        ((d.contagens || {}).canceladas ? ' · ' + d.contagens.canceladas + ' cancelada(s) pelos alunos' : '') +
+        ' · Atualizado às ' + R.em.toLocaleTimeString('pt-BR', { timeZone: 'America/Fortaleza', hour: '2-digit', minute: '2-digit' });
     }
 
     function passaFiltroIdioma(idiomaId) { return !R.filtroIdioma || idiomaId === R.filtroIdioma; }
     function renderLista() {
       var cab = el('rm-cab'), corpo = el('rm-corpo'), q = R.busca;
       if (R.ver === 'turmas') {
+        el('rm-pag').innerHTML = '';
         cab.innerHTML = '<tr><th>Turma</th><th>Dia e horário</th><th>Vagas</th><th>Ocupadas</th><th>Deferidas</th><th>Lista de espera</th><th>Aguardando</th></tr>';
-        var ts = (R.dados.turmas || []).filter(function(t) {
+        var ts = (R.resumo.turmas || []).filter(function(t) {
           return passaFiltroIdioma(t.idioma_id) && (!q || (t.codigo || '').toLowerCase().indexOf(q) !== -1);
         });
         corpo.innerHTML = ts.length ? ts.map(function(t) {
@@ -1686,27 +1738,38 @@
       }
       if (R.ver === 'sem') {
         cab.innerHTML = '<tr><th>Aluno</th><th>Turma atual</th><th>Situação</th><th>Resultado</th><th>Destino</th></tr>';
-        var ss = (R.dados.sem_solicitacao || []).filter(function(m) {
-          return passaFiltroIdioma(m.idioma_id) && (!q || [m.nome, m.codigo, m.turma].join(' ').toLowerCase().indexOf(q) !== -1);
-        });
-        corpo.innerHTML = ss.length ? ss.slice(0, 500).map(function(m) {
+        corpo.innerHTML = R.itens.length ? R.itens.map(function(m) {
           return '<tr><td>' + esc(m.nome) + '<span class="tt-sub">' + esc(m.codigo) + '</span></td><td class="tt-cod">' + esc(m.turma) + '</td>' +
             '<td>' + esc(NOME_SIT[m.situacao] || m.situacao) + '</td><td>' + (m.resultado ? '<span class="en-res ' + m.resultado + '">' + esc(NOME_RES[m.resultado] || m.resultado) + '</span>' : '') + '</td>' +
             '<td>' + esc(m.destino || (m.situacao === 'TRANCADA' ? m.sigla : '')) + '</td></tr>';
-        }).join('') + (ss.length > 500 ? '<tr><td colspan="5" class="tt-vazio">Mostrando 500 de ' + ss.length + '. Use a busca ou baixe a planilha.</td></tr>' : '')
-          : '<tr><td colspan="5" class="tt-vazio">Todas as matrículas têm solicitação.</td></tr>';
+        }).join('') : '<tr><td colspan="5" class="tt-vazio">' + (q || R.filtroIdioma ? 'Ninguém com estes filtros.' : 'Todas as matrículas têm solicitação.') + '</td></tr>';
+        renderPaginas();
         return;
       }
       cab.innerHTML = '<tr><th>Protocolo</th><th>Aluno</th><th>Origem</th><th>Turma escolhida</th><th>Grupo</th><th>Situação</th><th></th></tr>';
-      var lista = (R.dados.solicitacoes || []).filter(function(s) {
-        if (!passaFiltroIdioma(s.origem && s.origem.idioma_id)) return false;
-        if (R.filtroSit === 'excecoes' && ['pendente', 'indeferida'].indexOf(s.status) === -1) return false;
-        if (R.filtroSit === 'retardatario' && s.tipo !== 'retardatario') return false;
-        if (R.filtroSit && ['excecoes', 'retardatario'].indexOf(R.filtroSit) === -1 && s.status !== R.filtroSit) return false;
-        if (q && [s.protocolo, s.aluno.nome, s.aluno.codigo, s.origem.turma, s.turma && s.turma.codigo].join(' ').toLowerCase().indexOf(q) === -1) return false;
-        return true;
-      });
-      corpo.innerHTML = lista.length ? lista.map(linhaSolic).join('') : '<tr><td colspan="7" class="tt-vazio">Nenhuma solicitação com estes filtros.</td></tr>';
+      corpo.innerHTML = R.itens.length ? R.itens.map(linhaSolic).join('') : '<tr><td colspan="7" class="tt-vazio">Nenhuma solicitação com estes filtros.</td></tr>';
+      renderPaginas();
+    }
+
+    // Rodapé: "Mostrando 51–100 de 237", Anterior, números e Próxima.
+    // Mostra a primeira, a última e duas páginas de cada lado da atual.
+    function renderPaginas() {
+      var box = el('rm-pag'), tot = R.total, p = R.pagina, n = Math.max(1, Math.ceil(tot / POR_PAGINA));
+      if (!tot) { box.innerHTML = ''; return; }
+      var ini = (p - 1) * POR_PAGINA + 1, fim = Math.min(p * POR_PAGINA, tot);
+      var html = '<div class="rm-pag-txt">Mostrando ' + ini + '–' + fim + ' de ' + tot + '</div>';
+      if (n > 1) {
+        html += '<button data-pag="' + (p - 1) + '"' + (p === 1 ? ' disabled' : '') + '>‹ Anterior</button>';
+        var ult = 0;
+        for (var i = 1; i <= n; i++) {
+          if (i !== 1 && i !== n && Math.abs(i - p) > 2) continue;
+          if (ult && i - ult > 1) html += '<span class="rm-pag-ret">…</span>';
+          html += '<button data-pag="' + i + '"' + (i === p ? ' class="atual" disabled' : '') + '>' + i + '</button>';
+          ult = i;
+        }
+        html += '<button data-pag="' + (p + 1) + '"' + (p === n ? ' disabled' : '') + '>Próxima ›</button>';
+      }
+      box.innerHTML = html;
     }
 
     function linhaSolic(s) {
@@ -1870,8 +1933,11 @@
     }
     function baixarPlanilha() {
       var btn = el('rm-xlsx'); btn.disabled = true;
-      carregarLib().then(function(XLSX) {
-        var d = R.dados, sol = d.solicitacoes || [];
+      // A planilha precisa de tudo: busca o painel completo só agora.
+      Promise.all([carregarLib(), api('remat.painel', {})]).then(function(r) {
+        var XLSX = r[0];
+        if (!r[1].sucesso) throw new Error(r[1].mensagem || 'Não foi possível carregar os dados da planilha.');
+        var d = r[1].dados || {}, sol = d.solicitacoes || [];
         function linha(s) {
           var o = s.origem || {}, t = s.turma || {};
           return { 'Protocolo': s.protocolo, 'Tipo': s.tipo === 'retardatario' ? 'Retardatário' : 'Rematrícula', 'Enviada em': fmtD(s.enviada_em),
