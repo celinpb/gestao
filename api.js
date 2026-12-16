@@ -273,6 +273,14 @@ async function postApi(acao, dados) {
     // ── TRANSIÇÃO: DISPONIBILIDADE DOS PROFESSORES (etapa 19) ───────────────
     // Rematrícula (etapa 21 — Fase 5). Os papéis são conferidos no banco.
     if (acao === 'remat.painel')      return await _rpcTransicao(sb, 'rematricula_painel', {});
+    // Etapa 49: painel paginado no banco (50 por página).
+    if (acao === 'remat.resumo')      return await _rpcTransicao(sb, 'rematricula_painel_resumo', {});
+    if (acao === 'remat.solicitacoes') return await _rpcTransicao(sb, 'rematricula_solicitacoes_pagina', {
+      p_situacao: (dados && dados.situacao) || '', p_idioma: (dados && dados.idioma) || null, p_busca: (dados && dados.busca) || null,
+      p_pagina: (dados && dados.pagina) || 1, p_por_pagina: (dados && dados.por_pagina) || 50 });
+    if (acao === 'remat.semSolicitacao') return await _rpcTransicao(sb, 'rematricula_sem_solicitacao_pagina', {
+      p_idioma: (dados && dados.idioma) || null, p_busca: (dados && dados.busca) || null,
+      p_pagina: (dados && dados.pagina) || 1, p_por_pagina: (dados && dados.por_pagina) || 50 });
     if (acao === 'remat.cruzar')      return await _rpcTransicao(sb, 'rematricula_cruzar', {}, 'Cruzamento concluído.');
     if (acao === 'remat.deferir')     return await _rpcTransicao(sb, 'rematricula_deferir', { p_id: dados && dados.id, p_forcar: !!(dados && dados.forcar), p_motivo: (dados && dados.motivo) || null }, 'Rematrícula deferida.');
     if (acao === 'remat.indeferir')   return await _rpcTransicao(sb, 'rematricula_indeferir', { p_id: dados && dados.id, p_motivo: (dados && dados.motivo) || null }, 'Rematrícula indeferida.');
