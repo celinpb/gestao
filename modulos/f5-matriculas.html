@@ -235,7 +235,7 @@
         <button class="m5-sit-opcao CONCLUIDA" data-sit="CONCLUIDA">🎓 Concluída</button>
         <button class="m5-sit-opcao CANCELADA" data-sit="CANCELADA">✕ Cancelada</button>
       </div>
-      <!-- Campo de motivo — exibido ao selecionar "Cancelada" ou "Trancada" (o texto muda conforme a escolha) -->
+      <!-- Campo de motivo — exibido ao selecionar "Cancelada" ou "Trancada", e "Ativa" numa matrícula cancelada (reativação, etapa 46); o texto muda conforme a escolha -->
       <div id="m5-motivo-wrap" style="display:none;margin-top:14px;">
         <label style="display:block;font-size:11px;font-weight:600;letter-spacing:0.5px;text-transform:uppercase;color:var(--c-text-3,#9898B0);margin-bottom:6px;">
           <span id="m5-motivo-rotulo">Motivo do cancelamento</span> <span style="color:#E63946;">*</span>
@@ -585,13 +585,18 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
 
   // Cancelar e trancar pedem motivo (etapa 33: trancamento também). O mesmo
   // quadro serve aos dois; o texto e a cor mudam conforme a escolha.
+  // Etapa 46: reativar uma matrícula CANCELADA também pede motivo — ele vai
+  // para a auditoria e, se o cadastro do aluno estiver inativo, é o mesmo
+  // motivo usado para reativá-lo.
   var TEXTOS_MOTIVO={
     CANCELADA:{rotulo:'Motivo do cancelamento',dica:'Descreva o motivo do cancelamento…',erro:'Informe o motivo do cancelamento.',botao:'Confirmar cancelamento'},
     TRANCADA: {rotulo:'Motivo do trancamento', dica:'Descreva o motivo do trancamento…', erro:'Informe o motivo do trancamento.', botao:'Confirmar trancamento'},
   };
+  var TEXTO_REATIVACAO={rotulo:'Motivo da reativação',dica:'Descreva o motivo da reativação… (se o cadastro do aluno estiver inativo, ele será reativado com este mesmo motivo)',erro:'Informe o motivo da reativação.',botao:'Confirmar reativação'};
   function confirmarSituacao(novaSit){
     if(!state.matriculaParaSit)return;
     var tx=TEXTOS_MOTIVO[novaSit];
+    if(novaSit==='ATIVA'&&state.matriculaParaSit.SituacaoMatricula==='CANCELADA')tx=TEXTO_REATIVACAO;
     if(tx){
       state.sitComMotivo=novaSit;
       if(el('m5-motivo-rotulo'))el('m5-motivo-rotulo').textContent=tx.rotulo;
@@ -611,9 +616,12 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     var dados={id:state.matriculaParaSit.id,situacao:sit};
     if(sit==='CANCELADA')dados.motivo_cancelamento=motivo;
     if(sit==='TRANCADA') dados.motivo_trancamento=motivo;
+    if(sit==='ATIVA'&&motivo) dados.motivo_reativacao=motivo;
     postApi('matriculas.atualizarSituacao',dados).then(function(res){
       if(!res.sucesso){if(typeof toast==='function')toast(res.mensagem||'Erro.','error');return;}
-      if(typeof toast==='function')toast('Situação atualizada.','success');
+      // Mostra a mensagem do servidor: ela avisa quando o cadastro do aluno
+      // foi inativado (cancelamento) ou reativado (reativação) junto.
+      if(typeof toast==='function')toast(res.mensagem||'Situação atualizada.','success',(res.mensagem||'').length>40?8000:undefined);
       if(el('m5-modal-sit'))el('m5-modal-sit').style.display='none'; // ID real: m5-modal-sit
       carregarMatriculas();
     });
@@ -850,7 +858,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
       if(el('m5-motivo-wrap'))el('m5-motivo-wrap').style.display='none';
       if(el('m5-sit-opcoes'))el('m5-sit-opcoes').style.display='';
     });
-    // Confirmar cancelamento ou trancamento (o quadro de motivo é o mesmo)
+    // Confirmar cancelamento, trancamento ou reativação (o quadro de motivo é o mesmo)
     el('btn-m5-confirmar-cancelamento')&&el('btn-m5-confirmar-cancelamento').addEventListener('click',function(){
       var motivo=el('m5-motivo-texto')?el('m5-motivo-texto').value.trim():'';
       if(!motivo){if(el('m5-motivo-erro'))el('m5-motivo-erro').style.display='block';return;}
