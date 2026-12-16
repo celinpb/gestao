@@ -91,6 +91,18 @@
   .freq-tabela td.col-freq{text-align:center;}
   .freq-tabela td.col-faltas{text-align:center;}
   .aluno-nome{font-weight:500;}
+  /* Etapa 45: transferidos e cancelados na turma de origem */
+  .freq-tabela tr.mat-inativa td{background:#FAFAF8;}
+  .freq-tabela tr.mat-inativa .aluno-nome{color:var(--c-text-2,#5C5C7A);}
+  .badge-saida{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:600;border-radius:10px;padding:1px 8px;margin-left:6px;vertical-align:middle;}
+  .badge-saida .material-icons-round{font-size:12px;}
+  .badge-saida.TRANSFERIDA{background:rgba(69,123,157,0.12);color:#1D4E6E;}
+  .badge-saida.CANCELADA{background:rgba(230,57,70,0.10);color:#A32D2D;}
+  .freq-btn:disabled{cursor:not-allowed;opacity:.55;}
+  .freq-btn:disabled:hover{border-color:var(--c-border,#E8E7E2);background:#F5F4F0;}
+  .freq-inativos-row{display:none;align-items:center;gap:6px;font-size:12.5px;color:var(--c-text-2,#5C5C7A);cursor:pointer;user-select:none;padding:8px 16px 0;}
+  .freq-inativos-row.show{display:flex;}
+  .freq-inativos-row input{accent-color:#E63946;width:14px;height:14px;cursor:pointer;}
   .badge-faltas{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;border-radius:11px;font-size:11.5px;font-weight:600;padding:0 6px;}
   .badge-faltas.zero{background:#EAF3DE;color:#3B6D11;}
   .badge-faltas.baixo{background:#FAEEDA;color:#854F0B;}
@@ -275,6 +287,11 @@
             <button type="button" class="btn-nr-aplicar" id="btn-nr-aplicar">Aplicar a todos</button>
           </div>
         </div>
+        <!-- Etapa 45: transferidos e cancelados aparecem nas aulas de antes da saída -->
+        <label class="freq-inativos-row" id="freq-inativos-row">
+          <input type="checkbox" id="freq-chk-inativos">
+          <span id="freq-inativos-txt">Mostrar transferidos e cancelados</span>
+        </label>
         <div class="painel-corpo">
           <div id="freq-loading" class="diario-loading"><div class="spinner-sm"></div><span>Carregando alunos…</span></div>
           <table class="freq-tabela" id="freq-tabela" style="display:none;">
@@ -344,6 +361,9 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     papel:'', usuarioId:'',
     somenteLeitura:false, prazo:null,
     modoPedido:false, pedidos:[], tocados:{},   // etapa 36
+    // Etapa 45: S.matriculas = linhas na tela (ativos + transferidos/cancelados
+    // quando a caixa está marcada). S.todasMatriculas = tudo que veio do banco.
+    todasMatriculas:[], mostrarInativos:false,
   };
 
   // Chamada direta a uma função do banco (etapa 35), como na Grade por
@@ -420,13 +440,28 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
   function normMatricula(m) {
     if (!m) return m;
     var al = m.alunos || {};
+    var sit = m.situacao || 'ATIVA';
     return {
       id:           m.id,
       MatriculaID:  m.external_id || m.id,
       AlunoID:      al.external_id || m.aluno_id,
       NomeExibicao: al.nome_social || al.nome_completo || '',
       aluno_id:     m.aluno_id,
+      // Etapa 45: transferidos e cancelados
+      situacao:     sit,
+      inativa:      sit !== 'ATIVA',
+      dataSaida:    dataLocalISO(sit === 'TRANSFERIDA' ? m.data_transferencia
+                                 : sit === 'CANCELADA' ? m.data_cancelamento : null),
+      turmaDestinoId: m.turma_destino_id || null,
     };
+  }
+
+  // Data e hora do banco → "YYYY-MM-DD" no horário de Fortaleza (etapa 45)
+  function dataLocalISO(iso) {
+    if (!iso) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+    var d = new Date(iso); if (isNaN(d)) return null;
+    return d.toLocaleDateString('en-CA', { timeZone:'America/Fortaleza' });
   }
 
   function mostrarAlerta(msg, tipo) {
@@ -800,6 +835,8 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     S.frequencias={}; S.freqOriginal={}; S.contFaltas={}; S.jaRegistrado=false; S.conteudoOriginal=''; S.tocados={};
     S.prazo=null; S.pedidos=[]; aplicarPrazo(); renderPedidoAula();
     if(el('diario-pedido-motivo')) el('diario-pedido-motivo').value='';
+    S.matriculas=[]; S.todasMatriculas=[];
+    if(el('freq-inativos-row')) el('freq-inativos-row').classList.remove('show');
 
     var turmaUuid=S.turmaSel.id, dataISO=S.dataSel;
 
@@ -815,18 +852,24 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     }).catch(function(){});
 
     Promise.all([
-      postApi('matriculas.listar',{turma_id:turmaUuid,situacao:'ATIVA'}),
+      // Etapa 45: sem filtro de situação — ativos + transferidos/cancelados
+      postApi('matriculas.listar',{turma_id:turmaUuid}),
       postApi('frequencias.listar',{turma_id:turmaUuid,data_aula:dataISO}),
       postApi('conteudo.listar',{turma_id:turmaUuid}),
       postApi('frequencias.listar',{turma_id:turmaUuid}), // todas as datas para contar faltas
     ]).then(function(res){
-      S.matriculas=(res[0].sucesso&&res[0].dados)?res[0].dados.map(normMatricula):[];
-      S.matriculas.sort(function(a,b){return (a.NomeExibicao||'').localeCompare(b.NomeExibicao||'','pt-BR',{sensitivity:'base'});}); // ordem alfabética
+      S.todasMatriculas=((res[0].sucesso&&res[0].dados)?res[0].dados.map(normMatricula):[])
+        .filter(function(m){ return m.situacao==='ATIVA'||m.situacao==='TRANSFERIDA'||m.situacao==='CANCELADA'; });
+      S.todasMatriculas.sort(function(a,b){return (a.NomeExibicao||'').localeCompare(b.NomeExibicao||'','pt-BR',{sensitivity:'base'});}); // ordem alfabética
 
-      // Frequências desta data específica (chave = matricula_id / m.id, uuid)
-      if(res[1].sucesso&&res[1].dados&&res[1].dados.length>0){
+      // Frequências desta data específica (chave = matricula_id / m.id, uuid).
+      // Etapa 45: as cópias de transferência (frequência que um aluno levou
+      // desta turma para a turma nova) têm turma_id desta turma, mas são de
+      // outra matrícula — ficam de fora (inflavam os contadores P/F/J).
+      var freqData=(res[1].sucesso&&res[1].dados)?res[1].dados.filter(function(f){ return !f.transferencia_origem_id; }):[];
+      if(freqData.length>0){
         S.jaRegistrado=true;
-        res[1].dados.forEach(function(f){
+        freqData.forEach(function(f){
           var obj={freq:f.frequencia||'P',anotacao:f.anotacao||''};
           S.frequencias[f.matricula_id]=obj;
           S.freqOriginal[f.matricula_id]={freq:obj.freq,anotacao:obj.anotacao};
@@ -858,6 +901,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
         res[3].dados.forEach(function(f){ if(f.frequencia==='F') S.contFaltas[f.matricula_id]=(S.contFaltas[f.matricula_id]||0)+1; });
       }
 
+      montarLinhas();
       renderizarTabela();
       aplicarPrazo();
     }).catch(function(){
@@ -992,7 +1036,9 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
   function mudancasFrequencia(){
     var lista=[];
     S.matriculas.forEach(function(m){
-      var f=S.frequencias[m.id]||{freq:'P',anotacao:''};
+      if(!podeEditarLinha(m)) return;              // etapa 45
+      var f=S.frequencias[m.id]||{freq:null,anotacao:''};
+      if(!f.freq) return;                          // sem marcação: não entra
       var o=S.freqOriginal[m.id];
       // Fora do prazo, aluno sem registro nesta data só entra no pedido se o
       // professor marcar a frequência dele (pode ter entrado depois da aula).
@@ -1045,6 +1091,60 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     if(ico) ico.textContent=muds.length?'send':'save';
   }
 
+  // =========================================================
+  // ETAPA 45 — TRANSFERIDOS E CANCELADOS NA TURMA DE ORIGEM
+  // Aparecem nas aulas até a data da saída (inclusive) ou em qualquer aula em
+  // que já tenham frequência, quando a caixa "Mostrar transferidos e
+  // cancelados" está marcada. Coordenação e admin alteram; o professor só vê.
+  // A frequência alterada aqui é repassada pelo banco à cópia que o aluno
+  // levou para a turma nova (etapa 45, SQL).
+  // =========================================================
+  function inativaNestaData(m){
+    if(!m.inativa) return false;
+    if(S.freqOriginal[m.id]) return true;
+    return !m.dataSaida || S.dataSel<=m.dataSaida;
+  }
+  function podeEditarLinha(m){
+    if(!m.inativa) return true;
+    return ['admin','coordenacao'].indexOf(S.papel)!==-1;
+  }
+  function montarLinhas(){
+    var elegiveis=S.todasMatriculas.filter(inativaNestaData);
+    var row=el('freq-inativos-row'), chk=el('freq-chk-inativos'), txt=el('freq-inativos-txt');
+    if(row) row.classList.toggle('show',elegiveis.length>0);
+    if(chk) chk.checked=S.mostrarInativos;
+    if(txt) txt.textContent='Mostrar transferidos e cancelados ('+elegiveis.length+')'+
+      (elegiveis.length && ['admin','coordenacao'].indexOf(S.papel)===-1 ? ' — só leitura' : '');
+    S.matriculas=S.todasMatriculas.filter(function(m){
+      return !m.inativa || (S.mostrarInativos && inativaNestaData(m));
+    });
+  }
+  function alternarInativos(){
+    S.mostrarInativos=!!(el('freq-chk-inativos')&&el('freq-chk-inativos').checked);
+    montarLinhas();
+    renderizarTabela();
+  }
+  function rotuloTurmaId(id){
+    var t=(S.turmas||[]).filter(function(x){ return x.id===id; })[0];
+    return t ? t.TurmaID : '';
+  }
+  function badgeSaida(m){
+    if(!m.inativa) return '';
+    var dt=m.dataSaida?isoParaDMY(m.dataSaida).slice(0,5):'';
+    var txt, tit;
+    if(m.situacao==='TRANSFERIDA'){
+      var dest=rotuloTurmaId(m.turmaDestinoId);
+      txt='Transferido'+(dt?' em '+dt:'')+(dest?' → '+dest:'');
+      tit='Matrícula transferida'+(m.dataSaida?' em '+isoParaDMY(m.dataSaida):'')+(dest?' para a turma '+dest:'')+'.';
+    } else {
+      txt='Cancelado'+(dt?' em '+dt:'');
+      tit='Matrícula cancelada'+(m.dataSaida?' em '+isoParaDMY(m.dataSaida):'')+'.';
+    }
+    if(!podeEditarLinha(m)) tit+=' Só a coordenação e o admin alteram esta frequência.';
+    return ' <span class="badge-saida '+escTxt(m.situacao)+'" title="'+escTxt(tit)+'"><span class="material-icons-round">'+
+      (m.situacao==='TRANSFERIDA'?'swap_horiz':'block')+'</span>'+escTxt(txt)+'</span>';
+  }
+
   function renderizarTabela() {
     el('freq-loading').style.display='none';
     var tbody=el('freq-tbody'); tbody.innerHTML='';
@@ -1054,25 +1154,34 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     }
     S.matriculas.forEach(function(m){
       var matId=m.id, nome=m.NomeExibicao||m.AlunoID||matId;
-      // Se não havia registro, inicializa com P (padrão)
-      if(!S.frequencias[matId]) S.frequencias[matId]={freq:'P',anotacao:''};
+      // Sem registro nesta data:
+      //  - aula ainda não registrada → começa com P (padrão de sempre);
+      //  - aula já registrada, ou aluno transferido/cancelado → fica SEM
+      //    marcação (etapa 45). Antes, coordenação e admin viam P mesmo sem
+      //    nada no banco, e salvar gravava esse P.
+      if(!S.frequencias[matId]) S.frequencias[matId]={freq:(S.jaRegistrado||m.inativa)?null:'P',anotacao:''};
       var freqAtual=S.frequencias[matId].freq;
       var anotacao=S.frequencias[matId].anotacao||'';
       var nFaltas=S.contFaltas[matId]||0;
       var badgeClass=nFaltas===0?'zero':(nFaltas<=2?'baixo':'alto');
+      var dis=podeEditarLinha(m)?'':' disabled';
+      var semReg=!freqAtual && !S.freqOriginal[matId];
       var tr=document.createElement('tr');
       tr.setAttribute('data-mat',matId);
-      tr.innerHTML='<td><div class="aluno-nome">'+escTxt(nome)+'</div>'+
+      if(m.inativa) tr.className='mat-inativa';
+      tr.innerHTML='<td><div class="aluno-nome">'+escTxt(nome)+badgeSaida(m)+
+          (semReg?' <span class="sem-reg" style="font-size:11px;font-weight:400;color:#9898B0;">· sem registro nesta data</span>':'')+'</div>'+
         '<div id="just-wrap-'+escTxt(matId)+'" class="freq-justificativa'+(escTxt(freqAtual==='J'?' show':''))+'">'+
-          '<input type="text" id="just-'+escTxt(matId)+'" placeholder="Motivo da justificativa…" value="'+escTxt(anotacao)+'">'+
+          '<input type="text" id="just-'+escTxt(matId)+'" placeholder="Motivo da justificativa…" value="'+escTxt(anotacao)+'"'+dis+'>'+
         '</div></td>'+
         '<td class="col-faltas"><span class="badge-faltas '+escTxt(badgeClass)+'">'+escTxt(nFaltas)+'</span></td>'+
         '<td class="col-freq"><div class="freq-btns">'+
-          '<button class="freq-btn '+(escTxt(freqAtual==='P'?'ativo-p':''))+'\" data-mat="'+escTxt(matId)+'" data-freq="P">P</button>'+
-          '<button class="freq-btn '+(escTxt(freqAtual==='F'?'ativo-f':''))+'\" data-mat="'+escTxt(matId)+'" data-freq="F">F</button>'+
-          '<button class="freq-btn '+(escTxt(freqAtual==='J'?'ativo-j':''))+'\" data-mat="'+escTxt(matId)+'" data-freq="J">J</button>'+
+          '<button class="freq-btn '+(escTxt(freqAtual==='P'?'ativo-p':''))+'" data-mat="'+escTxt(matId)+'" data-freq="P"'+dis+'>P</button>'+
+          '<button class="freq-btn '+(escTxt(freqAtual==='F'?'ativo-f':''))+'" data-mat="'+escTxt(matId)+'" data-freq="F"'+dis+'>F</button>'+
+          '<button class="freq-btn '+(escTxt(freqAtual==='J'?'ativo-j':''))+'" data-mat="'+escTxt(matId)+'" data-freq="J"'+dis+'>J</button>'+
         '</div></td>';
       tbody.appendChild(tr);
+      if(dis) return;
       tr.querySelectorAll('.freq-btn').forEach(function(btn){
         btn.addEventListener('click',function(){ marcarFrequencia(btn.dataset.mat,btn.dataset.freq,tr); });
       });
@@ -1095,13 +1204,15 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     });
     var jw=document.getElementById('just-wrap-'+matId);
     if(jw) jw.classList.toggle('show',freq==='J');
+    var sr=tr.querySelector('.sem-reg'); if(sr) sr.remove();
     atualizarContadores();
     atualizarBotaoSalvar();
   }
 
   function atualizarContadores(){
     var p=0,f=0,j=0;
-    Object.keys(S.frequencias).forEach(function(k){
+    S.matriculas.forEach(function(m){
+      var k=m.id; if(!S.frequencias[k]) return;
       if(S.modoPedido && !S.freqOriginal[k] && !S.tocados[k]) return;
       var fr=S.frequencias[k].freq;
       if(fr==='P')p++; else if(fr==='F')f++; else if(fr==='J')j++;
@@ -1126,6 +1237,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
   function todosPresente(){
     if(S.somenteLeitura) return;
     S.matriculas.forEach(function(m){
+      if(!podeEditarLinha(m)) return;
       S.frequencias[m.id]=S.frequencias[m.id]||{anotacao:''};
       S.frequencias[m.id].freq='P';
       var btn=document.querySelector('[data-mat="'+escTxt(m.id)+'"][data-freq="P"]');
@@ -1136,6 +1248,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
   function todosFalta(){
     if(S.somenteLeitura) return;
     S.matriculas.forEach(function(m){
+      if(!podeEditarLinha(m)) return;
       S.frequencias[m.id]=S.frequencias[m.id]||{anotacao:''};
       S.frequencias[m.id].freq='F';
       var btn=document.querySelector('[data-mat="'+escTxt(m.id)+'"][data-freq="F"]');
@@ -1174,7 +1287,9 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     var motivo=(el('aula-nr-motivo').value||'').trim();
     if(!motivo){ el('aula-nr-erro').style.display='block'; return; }
     S.matriculas.forEach(function(m){
+      if(!podeEditarLinha(m)) return;
       S.frequencias[m.id]={freq:'J',anotacao:motivo};
+      S.tocados[m.id]=true;
     });
     renderizarTabela();
     el('diario-conteudo').value=PREFIXO_NR+motivo;
@@ -1250,16 +1365,22 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     var turmaUuid=S.turmaSel.id, dataISO=S.dataSel, semestreId=S.turmaSel.semestre_id;
 
     // dados.registros = [{ matricula_id, turma_id, semestre_id, data_aula, frequencia, anotacao }]
-    var registros=S.matriculas.map(function(m){
-      var f=S.frequencias[m.id]||{freq:'P',anotacao:''};
-      return {
+    // Etapa 45: só vai para o banco quem tem marcação na tela e pode ser
+    // alterado por quem está salvando. Aluno sem marcação (sem registro nesta
+    // aula já registrada) continua sem registro — não vira P sozinho.
+    var registros=[];
+    S.matriculas.forEach(function(m){
+      if(!podeEditarLinha(m)) return;
+      var f=S.frequencias[m.id];
+      if(!f || !f.freq) return;
+      registros.push({
         matricula_id: m.id,
         turma_id:     turmaUuid,
         semestre_id:  semestreId,
         data_aula:    dataISO,
-        frequencia:   f.freq||'P',
+        frequencia:   f.freq,
         anotacao:     f.anotacao||'',
-      };
+      });
     });
 
     // Detecta se algo mudou em relação ao que já estava salvo
@@ -1270,23 +1391,28 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
     });
     var conteudoMudou=conteudoNovo!==S.conteudoOriginal;
 
+    if(!registros.length && !conteudoMudou){
+      mostrarAlerta(S.jaRegistrado?'Nenhuma alteração detectada.':'Marque a frequência dos alunos antes de salvar.','erro'); return;
+    }
     if(S.jaRegistrado && !mudouFreq && !conteudoMudou){
       mostrarAlerta('Nenhuma alteração detectada.','erro'); return;
     }
 
     var btn=el('diario-btn-salvar'); btn.disabled=true; btn.classList.add('loading');
 
-    var promises=[
-      postApi('frequencias.salvar',{registros:registros}),
-    ];
+    var promises=[], rotulos=[];
+    if(registros.length && mudouFreq){
+      promises.push(postApi('frequencias.salvar',{registros:registros})); rotulos.push('frequência');
+    }
     if(conteudoMudou){
       promises.push(postApi('conteudo.salvar',{turma_id:turmaUuid,semestre_id:semestreId,data_aula:dataISO,conteudo_ministrado:conteudoNovo}));
+      rotulos.push('conteúdo');
     }
 
     Promise.all(promises).then(function(res){
       btn.disabled=false; btn.classList.remove('loading');
       var erros=[];
-      res.forEach(function(r,i){ if(!r.sucesso) erros.push((i===0?'frequência':'conteúdo')+': '+r.mensagem); });
+      res.forEach(function(r,i){ if(!r.sucesso) erros.push(rotulos[i]+': '+r.mensagem); });
       if(erros.length>0){mostrarAlerta('Erro ao salvar: '+erros.join('; '),'erro');return;}
       mostrarAlerta('Registro salvo com sucesso!','sucesso');
       S.jaRegistrado=true;
@@ -1321,6 +1447,7 @@ function escTxt(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){re
       el('diario-step-turma').style.display='block';
     });
     el('diario-btn-voltar-data')&&el('diario-btn-voltar-data').addEventListener('click',voltarParaSelecaoData);
+    el('freq-chk-inativos')&&el('freq-chk-inativos').addEventListener('change',alternarInativos); // etapa 45
     el('diario-btn-salvar')&&el('diario-btn-salvar').addEventListener('click',salvarRegistro);
     el('btn-todos-p')&&el('btn-todos-p').addEventListener('click',todosPresente);
     el('btn-todos-f')&&el('btn-todos-f').addEventListener('click',todosFalta);
