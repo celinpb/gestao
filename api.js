@@ -1342,6 +1342,25 @@ async function _matriculasAtualizarSituacao(sb, dados) {
   var atual = await sb.from('matriculas').select('id, external_id, aluno_id, semestre_id, situacao').eq('id', dados.id).single();
   if (atual.error || !atual.data) return _err('Matrícula não encontrada.', 404);
 
+  // REATIVAÇÃO de matrícula CANCELADA (etapa 46): motivo obrigatório e tudo
+  // numa só função do banco (`matricula_reativar`), para o motivo chegar à
+  // auditoria da matrícula e, se o cadastro do aluno estiver inativo, ele ser
+  // reativado com o mesmo motivo — o inverso da cascata de cancelamento abaixo.
+  if (dados.situacao === 'ATIVA' && atual.data.situacao === 'CANCELADA') {
+    var motivoReativacao = String(dados.motivo_reativacao || '').trim();
+    if (!motivoReativacao) return _err('Informe o motivo da reativação.', 400);
+    var reat = await sb.rpc('matricula_reativar', { p_matricula_id: dados.id, p_motivo: motivoReativacao });
+    if (reat.error) return _err(reat.error.message);
+    var r = reat.data || {};
+    var avisoReat = '';
+    if (r.cadastro_reativado) {
+      avisoReat = ' O cadastro do aluno, que estava inativo, foi reativado com o mesmo motivo.';
+    } else if (r.cadastro_estava_inativo) {
+      avisoReat = ' Atenção: não foi possível reativar automaticamente o cadastro do aluno — reative-o na tela de Alunos.';
+    }
+    return _ok(null, 'Matrícula reativada.' + avisoReat);
+  }
+
   var res = await sb.from('matriculas').update(campos).eq('id', dados.id);
   if (res.error) return _err(res.error.message);
 
